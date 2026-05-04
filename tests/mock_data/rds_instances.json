@@ -1,0 +1,73 @@
+{
+  "DBInstances": [
+    {
+      "DBInstanceIdentifier": "prod-mysql-large",
+      "DBInstanceClass": "db.m5.large",
+      "Engine": "mysql",
+      "EngineVersion": "8.0.35",
+      "DBInstanceStatus": "available",
+      "MasterUsername": "admin",
+      "AllocatedStorage": 500,
+      "MultiAZ": true,
+      "StorageType": "gp3",
+      "StorageEncrypted": true,
+      "BackupRetentionPeriod": 7,
+      "AvailabilityZone": "us-east-1a",
+      "Endpoint": {
+        "Address": "prod-mysql-large.abc123.us-east-1.rds.amazonaws.com",
+        "Port": 3306
+      },
+      "InstanceCreateTime": "2023-06-15T10:30:00Z",
+      "Tags": [
+        { "Key": "Environment", "Value": "production" },
+        { "Key": "Team", "Value": "backend" }
+      ]
+    },
+    {
+      "DBInstanceIdentifier": "staging-postgres-medium",
+      "DBInstanceClass": "db.t3.medium",
+      "Engine": "postgres",
+      "EngineVersion": "15.4",
+      "DBInstanceStatus": "available",
+      "MasterUsername": "dbadmin",
+      "AllocatedStorage": 100,
+      "MultiAZ": false,
+      "StorageType": "gp2",
+      "StorageEncrypted": false,
+      "BackupRetentionPeriod": 3,
+      "AvailabilityZone": "us-east-1b",
+      "Endpoint": {
+        "Address": "staging-postgres-medium.def456.us-east-1.rds.amazonaws.com",
+        "Port": 5432
+      },
+      "InstanceCreateTime": "2024-01-20T08:00:00Z",
+      "Tags": [
+        { "Key": "Environment", "Value": "staging" },
+        { "Key": "Team", "Value": "data" }
+      ]
+    },
+    {
+      "DBInstanceIdentifier": "dev-mysql-small",
+      "DBInstanceClass": "db.t3.micro",
+      "Engine": "mysql",
+      "EngineVersion": "8.0.35",
+      "DBInstanceStatus": "available",
+      "MasterUsername": "root",
+      "AllocatedStorage": 20,
+      "MultiAZ": false,
+      "StorageType": "gp2",
+      "StorageEncrypted": false,
+      "BackupRetentionPeriod": 1,
+      "AvailabilityZone": "us-east-1c",
+      "Endpoint": {
+        "Address": "dev-mysql-small.ghi789.us-east-1.rds.amazonaws.com",
+        "Port": 3306
+      },
+      "InstanceCreateTime": "2024-03-05T14:00:00Z",
+      "Tags": [
+        { "Key": "Environment", "Value": "development" },
+        { "Key": "Team", "Value": "backend" }
+      ]
+    }
+  ]
+}

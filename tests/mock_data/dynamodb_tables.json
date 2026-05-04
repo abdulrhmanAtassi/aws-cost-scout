@@ -1,0 +1,82 @@
+{
+  "TableNames": ["orders", "user-sessions", "product-catalog"],
+  "Tables": {
+    "orders": {
+      "TableName": "orders",
+      "TableStatus": "ACTIVE",
+      "TableSizeBytes": 10485760,
+      "ItemCount": 250000,
+      "CreationDateTime": "2023-04-10T09:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 100,
+        "WriteCapacityUnits": 50,
+        "NumberOfDecreasesToday": 0
+      },
+      "KeySchema": [
+        { "AttributeName": "order_id", "KeyType": "HASH" },
+        { "AttributeName": "created_at", "KeyType": "RANGE" }
+      ],
+      "GlobalSecondaryIndexes": [
+        {
+          "IndexName": "customer-index",
+          "ProvisionedThroughput": {
+            "ReadCapacityUnits": 50,
+            "WriteCapacityUnits": 25
+          }
+        }
+      ],
+      "Tags": [
+        { "Key": "Environment", "Value": "production" }
+      ]
+    },
+    "user-sessions": {
+      "TableName": "user-sessions",
+      "TableStatus": "ACTIVE",
+      "TableSizeBytes": 524288,
+      "ItemCount": 8500,
+      "CreationDateTime": "2024-02-01T11:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 500,
+        "WriteCapacityUnits": 200,
+        "NumberOfDecreasesToday": 0
+      },
+      "KeySchema": [
+        { "AttributeName": "session_id", "KeyType": "HASH" }
+      ],
+      "GlobalSecondaryIndexes": [],
+      "Tags": [
+        { "Key": "Environment", "Value": "production" },
+        { "Key": "TTL", "Value": "enabled" }
+      ]
+    },
+    "product-catalog": {
+      "TableName": "product-catalog",
+      "TableStatus": "ACTIVE",
+      "TableSizeBytes": 2097152,
+      "ItemCount": 15000,
+      "CreationDateTime": "2023-09-18T16:30:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 25,
+        "WriteCapacityUnits": 10,
+        "NumberOfDecreasesToday": 0
+      },
+      "KeySchema": [
+        { "AttributeName": "product_id", "KeyType": "HASH" }
+      ],
+      "GlobalSecondaryIndexes": [],
+      "Tags": [
+        { "Key": "Environment", "Value": "production" },
+        { "Key": "Team", "Value": "ecommerce" }
+      ]
+    }
+  }
+}

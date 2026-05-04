@@ -1,0 +1,156 @@
+{
+  "_comment": "CPU scenarios: prod-mysql-large=idle(2-3%), staging-postgres-medium=over-provisioned(35-40%), dev-mysql-small=normal(70%+). DynamoDB keyed by TableName with ConsumedRCU/WCU vs provisioned.",
+
+  "prod-mysql-large": {
+    "CPUUtilization": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 2.1, "Unit": "Percent" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 2.5, "Unit": "Percent" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 1.9, "Unit": "Percent" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 3.0, "Unit": "Percent" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 2.3, "Unit": "Percent" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 2.8, "Unit": "Percent" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 2.2, "Unit": "Percent" }
+    ],
+    "DatabaseConnections": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 3.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 2.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 1.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 4.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 2.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 3.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 1.0, "Unit": "Count" }
+    ],
+    "FreeStorageSpace": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 480000000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 479500000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 479000000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 478800000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 478600000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 478400000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 478200000000.0, "Unit": "Bytes" }
+    ]
+  },
+
+  "staging-postgres-medium": {
+    "CPUUtilization": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 36.4, "Unit": "Percent" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 38.1, "Unit": "Percent" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 35.7, "Unit": "Percent" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 39.2, "Unit": "Percent" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 37.0, "Unit": "Percent" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 36.8, "Unit": "Percent" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 38.5, "Unit": "Percent" }
+    ],
+    "DatabaseConnections": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 22.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 25.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 19.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 28.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 21.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 24.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 20.0, "Unit": "Count" }
+    ],
+    "FreeStorageSpace": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 75000000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 74800000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 74600000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 74400000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 74200000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 74000000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 73800000000.0, "Unit": "Bytes" }
+    ]
+  },
+
+  "dev-mysql-small": {
+    "CPUUtilization": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 71.2, "Unit": "Percent" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 74.5, "Unit": "Percent" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 68.9, "Unit": "Percent" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 76.3, "Unit": "Percent" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 72.1, "Unit": "Percent" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 70.8, "Unit": "Percent" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 73.4, "Unit": "Percent" }
+    ],
+    "DatabaseConnections": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 45.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 52.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 48.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 55.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 50.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 47.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 53.0, "Unit": "Count" }
+    ],
+    "FreeStorageSpace": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 5000000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 4800000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 4600000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 4400000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 4200000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 4000000000.0, "Unit": "Bytes" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 3800000000.0, "Unit": "Bytes" }
+    ]
+  },
+
+  "orders": {
+    "ConsumedReadCapacityUnits": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 85.3, "Unit": "Count" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 90.1, "Unit": "Count" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 78.6, "Unit": "Count" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 92.4, "Unit": "Count" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 88.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 83.5, "Unit": "Count" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 91.2, "Unit": "Count" }
+    ],
+    "ConsumedWriteCapacityUnits": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 42.1, "Unit": "Count" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 45.3, "Unit": "Count" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 38.9, "Unit": "Count" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 47.2, "Unit": "Count" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 43.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 41.5, "Unit": "Count" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 44.8, "Unit": "Count" }
+    ]
+  },
+
+  "user-sessions": {
+    "ConsumedReadCapacityUnits": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 8.2, "Unit": "Count" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 7.5, "Unit": "Count" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 9.1, "Unit": "Count" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 6.8, "Unit": "Count" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 8.9, "Unit": "Count" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 7.2, "Unit": "Count" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 8.0, "Unit": "Count" }
+    ],
+    "ConsumedWriteCapacityUnits": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 3.1, "Unit": "Count" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 2.8, "Unit": "Count" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 3.5, "Unit": "Count" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 2.5, "Unit": "Count" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 3.3, "Unit": "Count" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 2.7, "Unit": "Count" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 3.0, "Unit": "Count" }
+    ]
+  },
+
+  "product-catalog": {
+    "ConsumedReadCapacityUnits": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 20.5, "Unit": "Count" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 22.1, "Unit": "Count" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 19.8, "Unit": "Count" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 23.4, "Unit": "Count" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 21.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 20.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 22.5, "Unit": "Count" }
+    ],
+    "ConsumedWriteCapacityUnits": [
+      { "Timestamp": "2024-04-01T00:00:00Z", "Average": 7.3, "Unit": "Count" },
+      { "Timestamp": "2024-04-02T00:00:00Z", "Average": 8.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-03T00:00:00Z", "Average": 6.8, "Unit": "Count" },
+      { "Timestamp": "2024-04-04T00:00:00Z", "Average": 8.5, "Unit": "Count" },
+      { "Timestamp": "2024-04-05T00:00:00Z", "Average": 7.5, "Unit": "Count" },
+      { "Timestamp": "2024-04-06T00:00:00Z", "Average": 7.0, "Unit": "Count" },
+      { "Timestamp": "2024-04-07T00:00:00Z", "Average": 7.8, "Unit": "Count" }
+    ]
+  }
+}
