@@ -5,37 +5,34 @@ Entry-point for the aws-cost-scout command-line interface.
 
 Commands
 --------
-  analyze  — full collect → analyze pipeline with rich terminal output
-  summary  — one-panel quick overview (resource count, findings, savings)
+  analyze  — full collect → analyze pipeline
+  summary  — one-panel quick overview
   version  — print tool version
 
-Design notes
-------------
-All operational/status prints in collectors and analyzers use
-Console(stderr=True) so they never pollute stdout.  The CLI owns stdout:
-  • normal mode  → rich tables / panels
-  • --json mode  → clean JSON, nothing else on stdout
+Output routing
+--------------
+• normal mode  : rich tables/panels → stdout
+• --json mode  : clean JSON          → stdout, nothing else
+• --verbose    : step-by-step trace  → stderr  (compatible with --json)
 """
 
 import json
 import sys
+from contextlib import nullcontext
 from datetime import datetime, timezone
 
 import click
 from rich import box
-from rich.columns import Columns
 from rich.console import Console
 from rich.panel import Panel
-from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
 from aws_cost_scout import __version__
 from aws_cost_scout.utils.config import Config
 
-# stdout for the report; stderr for errors (keeps --json output clean)
-console     = Console()
-err_console = Console(stderr=True)
+console     = Console()                  # stdout — report output
+err_console = Console(stderr=True)       # stderr — errors only
 
 _SEVERITY_COLOR = {"HIGH": "bold red", "MEDIUM": "yellow", "LOW": "dim green"}
 _SEVERITY_ICON  = {"HIGH": "🔴", "MEDIUM": "🟡", "LOW": "🟢"}
@@ -76,35 +73,64 @@ def cli(ctx: click.Context, profile: str | None, region: str | None) -> None:
     "--json", "output_json", is_flag=True, default=False,
     help="Emit structured JSON to stdout instead of the rich terminal report.",
 )
+@click.option(
+    "--verbose/--no-verbose", default=False,
+    help="Print a step-by-step pipeline trace to stderr.",
+)
 @click.pass_context
-def analyze(ctx: click.Context, mock: bool, output_json: bool) -> None:
+def analyze(
+    ctx: click.Context,
+    mock: bool,
+    output_json: bool,
+    verbose: bool,
+) -> None:
     """Run the full cost-analysis pipeline and display findings."""
-    profile  = ctx.obj.get("profile")
-    region   = ctx.obj.get("region") or "us-east-1"
-    scan_ts  = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    profile = ctx.obj.get("profile")
+    region  = ctx.obj.get("region") or "us-east-1"
+    scan_ts = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    # Use stderr for the progress spinner so stdout stays clean in --json mode
-    status_console = Console(stderr=True)
+    # Verbose logger (also silences analyzer noise when active)
+    vlog = None
+    if verbose:
+        from aws_cost_scout.verbose_log import VerboseLogger
+        vlog = VerboseLogger()
 
-    with status_console.status(
-        "[bold cyan]Initialising…[/bold cyan]", spinner="dots"
-    ) as status:
+    # In verbose mode the trace IS the progress feedback — no spinner needed.
+    # In normal mode wrap everything in a spinner.
+    _sc      = Console(stderr=True)
+    spin_ctx = (
+        nullcontext()
+        if verbose
+        else _sc.status("[bold cyan]Initialising…[/bold cyan]", spinner="dots")
+    )
 
-        # ── Step 1 : AWS session ────────────────────────────────────────
+    with spin_ctx as spin:
+
+        def _tick(msg: str) -> None:
+            """Update spinner; no-op when spin is None (verbose mode)."""
+            if spin is not None:
+                spin.update(msg)
+
+        # ── Step 1 : AWS session ─────────────────────────────────────
         session = None
         if not mock:
-            status.update("[cyan]Connecting to AWS…[/cyan]")
+            _tick("[cyan]Connecting to AWS…[/cyan]")
             try:
                 from aws_cost_scout.utils.aws_auth import get_session
                 session = get_session(profile=profile, region=region)
             except (EnvironmentError, RuntimeError) as exc:
-                err_console.print(f"\n[bold red][!] AWS connection failed:[/bold red] {exc}")
+                err_console.print(
+                    f"\n[bold red][!] AWS connection failed:[/bold red] {exc}"
+                )
                 sys.exit(1)
-        else:
-            status.update("[cyan]Loading mock data…[/cyan]")
 
-        # ── Step 2 : collect databases ──────────────────────────────────
-        status.update("[cyan]Collecting database resources…[/cyan]")
+        # ── Step 2 : collect databases ───────────────────────────────
+        if verbose:
+            vlog.section_header(1, "Data Collection")
+            vlog.layer1_db_status(mock)
+        else:
+            _tick("[cyan]Collecting database resources…[/cyan]")
+
         try:
             from aws_cost_scout.collectors.databases import DatabaseCollector
             db_data = DatabaseCollector(session=session, use_mock=mock).collect()
@@ -114,23 +140,41 @@ def analyze(ctx: click.Context, mock: bool, output_json: bool) -> None:
             )
             sys.exit(1)
 
+        if verbose:
+            vlog.layer1_rds_table(db_data)
+
         rds_ids    = [i["id"] for i in db_data.get("rds", [])]
         dynamo_ids = [t["id"] for t in db_data.get("dynamodb", [])]
         all_ids    = rds_ids + dynamo_ids
 
-        # ── Step 3 : fetch CloudWatch metrics ───────────────────────────
-        status.update("[cyan]Fetching CloudWatch metrics…[/cyan]")
+        # ── Step 3 : fetch CloudWatch metrics ────────────────────────
+        if verbose:
+            vlog.layer1_cloudwatch_status()
+        else:
+            _tick("[cyan]Fetching CloudWatch metrics…[/cyan]")
+
         try:
             from aws_cost_scout.collectors.cloudwatch import CloudWatchCollector
-            metrics = CloudWatchCollector(session=session, use_mock=mock).collect(all_ids)
+            metrics = CloudWatchCollector(
+                session=session, use_mock=mock
+            ).collect(all_ids)
         except Exception as exc:
             err_console.print(
                 f"\n[bold red][!] Failed to fetch CloudWatch metrics:[/bold red] {exc}"
             )
             sys.exit(1)
 
-        # ── Step 4 : run analysis ────────────────────────────────────────
-        status.update("[cyan]Analysing resources…[/cyan]")
+        if verbose:
+            vlog.layer1_cloudwatch_table(db_data, metrics)
+
+        # ── Step 4 : analysis ────────────────────────────────────────
+        if verbose:
+            vlog.section_header(2, "Analysis Engine")
+            vlog.layer2_resource_rules(db_data, metrics)
+            vlog.section_header(3, "Recommendations")
+        else:
+            _tick("[cyan]Analysing resources…[/cyan]")
+
         try:
             from aws_cost_scout.analyzers.recommendations import RecommendationEngine
             report = RecommendationEngine().run(db_data, metrics)
@@ -138,9 +182,12 @@ def analyze(ctx: click.Context, mock: bool, output_json: bool) -> None:
             err_console.print(f"\n[bold red][!] Analysis failed:[/bold red] {exc}")
             sys.exit(1)
 
-        status.update("[bold green]✓ Done[/bold green]")
+        if verbose:
+            vlog.layer3_merge_sort(report)
+        else:
+            _tick("[bold green]✓ Done[/bold green]")
 
-    # ── Output ──────────────────────────────────────────────────────────
+    # ── Output ───────────────────────────────────────────────────────
     if output_json:
         _emit_json(scan_ts, region, len(all_ids), report)
     else:
@@ -173,13 +220,13 @@ def summary(ctx: click.Context, mock: bool) -> None:
         from aws_cost_scout.collectors.cloudwatch import CloudWatchCollector
         from aws_cost_scout.analyzers.recommendations import RecommendationEngine
 
-        db_data  = DatabaseCollector(session=session, use_mock=mock).collect()
-        all_ids  = (
+        db_data = DatabaseCollector(session=session, use_mock=mock).collect()
+        all_ids = (
             [i["id"] for i in db_data["rds"]]
             + [t["id"] for t in db_data["dynamodb"]]
         )
-        metrics  = CloudWatchCollector(session=session, use_mock=mock).collect(all_ids)
-        report   = RecommendationEngine().run(db_data, metrics)
+        metrics = CloudWatchCollector(session=session, use_mock=mock).collect(all_ids)
+        report  = RecommendationEngine().run(db_data, metrics)
     except Exception as exc:
         err_console.print(f"[bold red][!] {exc}[/bold red]")
         sys.exit(1)
@@ -189,12 +236,12 @@ def summary(ctx: click.Context, mock: bool) -> None:
     tbl.add_column(style="dim",        min_width=22)
     tbl.add_column(style="bold white", min_width=14)
 
-    tbl.add_row("Resources scanned",  str(len(all_ids)))
-    tbl.add_row("Findings",           str(len(report.findings)))
-    tbl.add_row("  HIGH severity",    f"[bold red]{report.count_high}[/bold red]")
-    tbl.add_row("  MEDIUM severity",  f"[yellow]{report.count_medium}[/yellow]")
-    tbl.add_row("Monthly savings",    f"[bold green]${report.total_monthly_savings:.2f}[/bold green]")
-    tbl.add_row("Yearly savings",     f"[bold green]${yearly:.2f}[/bold green]")
+    tbl.add_row("Resources scanned", str(len(all_ids)))
+    tbl.add_row("Findings",          str(len(report.findings)))
+    tbl.add_row("  HIGH severity",   f"[bold red]{report.count_high}[/bold red]")
+    tbl.add_row("  MEDIUM severity", f"[yellow]{report.count_medium}[/yellow]")
+    tbl.add_row("Monthly savings",   f"[bold green]${report.total_monthly_savings:.2f}[/bold green]")
+    tbl.add_row("Yearly savings",    f"[bold green]${yearly:.2f}[/bold green]")
 
     console.print(Panel(
         tbl,
@@ -227,7 +274,6 @@ def _emit_json(
     total_resources: int,
     report,
 ) -> None:
-    """Write structured JSON to stdout — nothing else."""
     payload = {
         "scan_timestamp": scan_ts,
         "region":         region,
@@ -253,10 +299,9 @@ def _emit_rich(
     report,
     mock: bool,
 ) -> None:
-    """Render the full analysis report as rich terminal output."""
     yearly = report.total_monthly_savings * 12
 
-    # ── Header ──────────────────────────────────────────────────────────
+    # Header
     console.print()
     console.print(Panel(
         Text.assemble(
@@ -272,31 +317,19 @@ def _emit_rich(
         padding=(1, 4),
     ))
 
-    # ── Summary panel ───────────────────────────────────────────────────
+    # Summary panel
     summary_tbl = Table(box=box.SIMPLE, show_header=False, padding=(0, 3))
     summary_tbl.add_column(style="dim",        min_width=22)
     summary_tbl.add_column(style="bold white", min_width=14)
 
     summary_tbl.add_row("Resources scanned",  str(total_resources))
-    summary_tbl.add_row("Total findings",     str(len(report.findings)))
-    summary_tbl.add_row(
-        "  HIGH severity",
-        f"[bold red]{report.count_high}[/bold red]",
-    )
-    summary_tbl.add_row(
-        "  MEDIUM severity",
-        f"[yellow]{report.count_medium}[/yellow]",
-    )
-    summary_tbl.add_row("Idle resources",     str(report.count_idle))
-    summary_tbl.add_row("Over-provisioned",   str(report.count_overprovisioned))
-    summary_tbl.add_row(
-        "Monthly savings",
-        f"[bold green]${report.total_monthly_savings:.2f}[/bold green]",
-    )
-    summary_tbl.add_row(
-        "Yearly savings",
-        f"[bold green]${yearly:.2f}[/bold green]",
-    )
+    summary_tbl.add_row("Total findings",      str(len(report.findings)))
+    summary_tbl.add_row("  HIGH severity",     f"[bold red]{report.count_high}[/bold red]")
+    summary_tbl.add_row("  MEDIUM severity",   f"[yellow]{report.count_medium}[/yellow]")
+    summary_tbl.add_row("Idle resources",      str(report.count_idle))
+    summary_tbl.add_row("Over-provisioned",    str(report.count_overprovisioned))
+    summary_tbl.add_row("Monthly savings",     f"[bold green]${report.total_monthly_savings:.2f}[/bold green]")
+    summary_tbl.add_row("Yearly savings",      f"[bold green]${yearly:.2f}[/bold green]")
 
     console.print(Panel(
         summary_tbl,
@@ -305,7 +338,7 @@ def _emit_rich(
         padding=(1, 2),
     ))
 
-    # ── No findings path ─────────────────────────────────────────────────
+    # No-findings path
     if not report.findings:
         console.print(Panel(
             Text.assemble(
@@ -318,7 +351,7 @@ def _emit_rich(
         ))
         return
 
-    # ── Findings table ───────────────────────────────────────────────────
+    # Findings table
     findings_tbl = Table(
         box=box.ROUNDED,
         show_lines=True,
@@ -326,12 +359,12 @@ def _emit_rich(
         padding=(0, 1),
         header_style="bold white on grey23",
     )
-    findings_tbl.add_column("Resource ID",        style="cyan",        min_width=24)
-    findings_tbl.add_column("Type",               style="white",       width=10)
-    findings_tbl.add_column("Issue",              style="white",       width=18)
-    findings_tbl.add_column("Severity",                                width=10)
-    findings_tbl.add_column("Saves / mo",         style="bold green",  width=12, justify="right")
-    findings_tbl.add_column("Recommended Action",                      min_width=44)
+    findings_tbl.add_column("Resource ID",       style="cyan",       min_width=24)
+    findings_tbl.add_column("Type",              style="white",      width=10)
+    findings_tbl.add_column("Issue",             style="white",      width=18)
+    findings_tbl.add_column("Severity",                              width=10)
+    findings_tbl.add_column("Saves / mo",        style="bold green", width=12, justify="right")
+    findings_tbl.add_column("Recommended Action",                    min_width=44)
 
     for f in report.findings:
         sev_style = _SEVERITY_COLOR.get(f.severity, "white")
@@ -347,7 +380,7 @@ def _emit_rich(
 
     console.print(findings_tbl)
 
-    # ── Footer / savings callout ─────────────────────────────────────────
+    # Footer
     console.print(Panel(
         Text.assemble(
             ("  Total potential savings:  ", "dim"),
