@@ -352,6 +352,7 @@ def _emit_rich(
 ) -> None:
     yearly = report.total_monthly_savings * 12
 
+    # Header
     console.print()
     console.print(Panel(
         Text.assemble(
@@ -367,6 +368,7 @@ def _emit_rich(
         padding=(1, 4),
     ))
 
+    # Summary panel
     summary_tbl = Table(box=box.SIMPLE, show_header=False, padding=(0, 3))
     summary_tbl.add_column(style="dim",        min_width=22)
     summary_tbl.add_column(style="bold white", min_width=14)
@@ -387,6 +389,7 @@ def _emit_rich(
         padding=(1, 2),
     ))
 
+    # No-findings path
     if not report.findings:
         console.print(Panel(
             Text.assemble(
@@ -399,6 +402,7 @@ def _emit_rich(
         ))
         return
 
+    # Findings table
     findings_tbl = Table(
         box=box.ROUNDED,
         show_lines=True,
@@ -427,6 +431,7 @@ def _emit_rich(
 
     console.print(findings_tbl)
 
+    # Footer
     console.print(Panel(
         Text.assemble(
             ("  Total potential savings:  ", "dim"),

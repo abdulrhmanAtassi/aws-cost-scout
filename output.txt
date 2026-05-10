@@ -1,0 +1,165 @@
+
+─────────────────────────────────────────────────────────────────────────────── [ LAYER 1 ]  Data Collection ────────────────────────────────────────────────────────────────────────────────
+
+  ▶  DatabaseCollector  (mock mode)
+
+  ✓  DatabaseCollector complete — 3 RDS instance(s) collected
+
+                                  Collected RDS Instances                                   
+╭────────────────────────────┬────────────────┬────────────┬──────────────┬────────────────╮
+│ Instance ID                │ Type           │ Engine     │ Status       │   Monthly Cost │
+├────────────────────────────┼────────────────┼────────────┼──────────────┼────────────────┤
+│ prod-mysql-large           │ db.m5.large    │ mysql      │ available    │        $125.28 │
+├────────────────────────────┼────────────────┼────────────┼──────────────┼────────────────┤
+│ staging-postgres-medium    │ db.t3.medium   │ postgres   │ available    │         $49.64 │
+├────────────────────────────┼────────────────┼────────────┼──────────────┼────────────────┤
+│ dev-mysql-small            │ db.t3.micro    │ mysql      │ available    │         $12.41 │
+╰────────────────────────────┴────────────────┴────────────┴──────────────┴────────────────╯
+
+  ▶  CloudWatchCollector  (7-day look-back, daily granularity)
+
+  ✓  CloudWatchCollector complete — metrics for 6 resource(s)
+
+                           CloudWatch Metrics — 7-day Window                            
+╭────────────────────────────┬────────────┬────────────┬──────────────┬────────────────╮
+│ Instance ID                │    Avg CPU │   Peak CPU │    Avg Conns │   Free Storage │
+├────────────────────────────┼────────────┼────────────┼──────────────┼────────────────┤
+│ prod-mysql-large           │       2.4% │       3.0% │          2.3 │       478.9 GB │
+├────────────────────────────┼────────────┼────────────┼──────────────┼────────────────┤
+│ staging-postgres-medium    │      37.4% │      39.2% │         22.7 │        74.4 GB │
+├────────────────────────────┼────────────┼────────────┼──────────────┼────────────────┤
+│ dev-mysql-small            │      72.5% │      76.3% │         50.0 │         4.4 GB │
+╰────────────────────────────┴────────────┴────────────┴──────────────┴────────────────╯
+
+
+─────────────────────────────────────────────────────────────────────────────── [ LAYER 2 ]  Analysis Engine ────────────────────────────────────────────────────────────────────────────────
+
+─────────────────────────────────────────────────────────────────────────────── prod-mysql-large  db.m5.large ───────────────────────────────────────────────────────────────────────────────
+
+  Idle Detector
+
+  ✓  CPU Utilization (7-day avg)
+       value 2.40%       threshold < 5.0%
+       → TRIGGERED  (CPU is idle)
+
+  ✗  Database Connections (7-day avg)
+       value 2.29        threshold < 1.0
+       → not triggered
+
+  →  Severity  MEDIUM  (1/2 rules fired)
+  →  Finding   IDLE  ·  saves $125.28/month
+
+  Over-Provisioned Detector
+
+  ✓  Peak CPU Utilization (7-day max)
+       value 3.00%       threshold < 40.0%
+       → TRIGGERED  (Headroom available)
+
+  →  Downsize  db.m5.large → db.t3.large
+  →  Severity  MEDIUM
+  →  Finding   OVER_PROVISIONED  ·  saves $26.00/month
+
+─────────────────────────────────────────────────────────────────────────── staging-postgres-medium  db.t3.medium ───────────────────────────────────────────────────────────────────────────
+
+  Idle Detector
+
+  ✗  CPU Utilization (7-day avg)
+       value 37.39%      threshold < 5.0%
+       → not triggered
+
+  ✗  Database Connections (7-day avg)
+       value 22.71       threshold < 1.0
+       → not triggered
+
+  →  No IDLE finding
+
+  Over-Provisioned Detector
+
+  ✓  Peak CPU Utilization (7-day max)
+       value 39.20%      threshold < 40.0%
+       → TRIGGERED  (Headroom available)
+
+  →  Downsize  db.t3.medium → db.t3.small
+  →  Severity  MEDIUM
+  →  Finding   OVER_PROVISIONED  ·  saves $24.82/month
+
+─────────────────────────────────────────────────────────────────────────────── dev-mysql-small  db.t3.micro ────────────────────────────────────────────────────────────────────────────────
+
+  Idle Detector
+
+  ✗  CPU Utilization (7-day avg)
+       value 72.46%      threshold < 5.0%
+       → not triggered
+
+  ✗  Database Connections (7-day avg)
+       value 50.00       threshold < 1.0
+       → not triggered
+
+  →  No IDLE finding
+
+  Over-Provisioned Detector
+
+  ✗  Peak CPU Utilization (7-day max)
+       value 76.30%      threshold < 40.0%
+       → not triggered
+
+  →  No OVER_PROVISIONED finding
+
+
+─────────────────────────────────────────────────────────────────────────────── [ LAYER 3 ]  Recommendations ────────────────────────────────────────────────────────────────────────────────
+
+  Merging findings from all analyzers:
+
+    IdleDetector              →  1 finding(s)
+    OverprovisionedDetector   →  2 finding(s)
+    Total before sort            →  3 finding(s)
+
+  Sorting  HIGH → MEDIUM → LOW, then alphabetically by resource ID:
+
+    1.  MEDIUM    prod-mysql-large                IDLE
+    2.  MEDIUM    prod-mysql-large                OVER_PROVISIONED
+    3.  MEDIUM    staging-postgres-medium         OVER_PROVISIONED
+
+  Final report ready:  3 finding(s)  ·  $176.10 potential savings/month
+
+
+╭────────────────────────────────────────────────────────────────────────────────── Cost Analysis Report ───────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                                                           │
+│    ⚡  AWS Cost Scout   v0.1.0                                                                                                                                                            │
+│                                                                                                                                                                                           │
+│      Region      us-east-1                                                                                                                                                                │
+│      Scanned at  2026-05-10T19:08:11Z                                                                                                                                                     │
+│      Mode        mock (no AWS credentials used)                                                                                                                                           │
+│                                                                                                                                                                                           │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭───────────────────────────────────────────────────────────────────────────────────────── Summary ─────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                                                                           │
+│                                                                                                                                                                                           │
+│      Resources scanned            6                                                                                                                                                       │
+│      Total findings               3                                                                                                                                                       │
+│        HIGH severity              0                                                                                                                                                       │
+│        MEDIUM severity            3                                                                                                                                                       │
+│      Idle resources               1                                                                                                                                                       │
+│      Over-provisioned             2                                                                                                                                                       │
+│      Monthly savings              $176.10                                                                                                                                                 │
+│      Yearly savings               $2113.20                                                                                                                                                │
+│                                                                                                                                                                                           │
+│                                                                                                                                                                                           │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                 Cost Optimisation Findings                                                                                  
+╭──────────────────────────┬────────────┬────────────────────┬────────────┬──────────────┬──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Resource ID              │ Type       │ Issue              │ Severity   │   Saves / mo │ Recommended Action                                                                               │
+├──────────────────────────┼────────────┼────────────────────┼────────────┼──────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ prod-mysql-large         │ RDS        │ IDLE               │ 🟡 MEDIUM  │      $125.28 │ Stop or terminate 'prod-mysql-large'. For dev/test instances, schedule automatic stop outside    │
+│                          │            │                    │            │              │ business hours.                                                                                  │
+├──────────────────────────┼────────────┼────────────────────┼────────────┼──────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ prod-mysql-large         │ RDS        │ OVER_PROVISIONED   │ 🟡 MEDIUM  │       $26.00 │ Downsize 'prod-mysql-large' from db.m5.large to db.t3.large. Test on a non-production clone      │
+│                          │            │                    │            │              │ first. Estimated saving: $26.00/month.                                                           │
+├──────────────────────────┼────────────┼────────────────────┼────────────┼──────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ staging-postgres-medium  │ RDS        │ OVER_PROVISIONED   │ 🟡 MEDIUM  │       $24.82 │ Downsize 'staging-postgres-medium' from db.t3.medium to db.t3.small. Test on a non-production    │
+│                          │            │                    │            │              │ clone first. Estimated saving: $24.82/month.                                                     │
+╰──────────────────────────┴────────────┴────────────────────┴────────────┴──────────────┴──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────────────────────────────────────────────── 💰 Savings Estimate ───────────────────────────────────────────────────────────────────────────────────╮
+│    Total potential savings:  $176.10 / month   ·   $2113.20 / year                                                                                                                        │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
