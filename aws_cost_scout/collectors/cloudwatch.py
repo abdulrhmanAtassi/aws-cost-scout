@@ -46,7 +46,7 @@ from rich.console import Console
 
 from aws_cost_scout.collectors.base_collector import BaseCollector
 
-console = Console()
+console = Console(stderr=True)
 
 # Metrics fetched per resource type
 _RDS_METRICS = ["CPUUtilization", "DatabaseConnections", "FreeStorageSpace"]

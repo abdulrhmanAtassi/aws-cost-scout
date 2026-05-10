@@ -18,7 +18,7 @@ from pathlib import Path
 
 from rich.console import Console
 
-console = Console()
+console = Console(stderr=True)
 
 # Path to the shared mock-data directory, resolved relative to this file so it
 # works regardless of the current working directory.
