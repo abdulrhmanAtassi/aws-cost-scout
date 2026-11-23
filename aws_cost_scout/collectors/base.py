@@ -1,28 +1,28 @@
 """
-collectors/base_collector.py
+collectors/base.py
 -----------------------------
 Abstract base class that every collector must inherit from.
 
 Responsibilities
 ----------------
-- Enforce a common `collect()` interface via ABC.
+- Enforce a common interface (`collect()` and `metric_specs()`) via ABC.
 - Provide `use_mock` mode so collectors can run without real AWS credentials
   (handy for local development, CI, and unit tests).
 - Centralise mock-data loading so subclasses never have to know where the
   JSON fixtures live on disk.
 """
 
+from __future__ import annotations
+
 import json
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from rich.console import Console
-
-console = Console(stderr=True)
+from aws_cost_scout.models import Resource, MetricSpec
 
 # Path to the shared mock-data directory, resolved relative to this file so it
 # works regardless of the current working directory.
-#   aws_cost_scout/collectors/base_collector.py
+#   aws_cost_scout/collectors/base.py
 #   └─ parents[0] → aws_cost_scout/collectors/
 #   └─ parents[1] → aws_cost_scout/
 #   └─ parents[2] → project root
@@ -41,35 +41,36 @@ class BaseCollector(ABC):
     use_mock : bool
         When *True* the collector reads from local JSON fixtures instead of
         calling the AWS APIs.  No credentials are required in this mode.
+    region : str
+        AWS region being scanned, used to build ARNs. Default "us-east-1".
     """
 
-    def __init__(self, session=None, use_mock: bool = False) -> None:
+    def __init__(self, session=None, use_mock: bool = False, region: str = "us-east-1"):
         self.session = session
         self.use_mock = use_mock
-
-        if use_mock:
-            console.print(
-                "[dim][mock][/dim] Running in mock mode — no AWS calls will be made."
-            )
+        self.region = region
 
     # ------------------------------------------------------------------
-    # Abstract interface — every subclass must implement this
+    # Abstract interface — every subclass must implement these
     # ------------------------------------------------------------------
 
     @abstractmethod
-    def collect(self) -> dict:
+    def collect(self) -> list[Resource]:
         """
-        Collect resource data and return a normalised dictionary.
+        Collect the inventory for this service.
 
-        In mock mode this must return data sourced from ``_load_mock()``.
+        In mock mode this must read data with ``_load_mock()``.
         In live mode this must call the appropriate boto3 APIs.
 
         Returns
         -------
-        dict
-            Normalised resource data.  The exact schema is defined by each
-            concrete subclass.
+        list[Resource]
+            One Resource per database, cluster, or table.
         """
+
+    @abstractmethod
+    def metric_specs(self, res: Resource) -> list[MetricSpec]:
+        """Return the CloudWatch metrics to fetch for one resource."""
 
     # ------------------------------------------------------------------
     # Shared helpers
@@ -106,7 +107,7 @@ class BaseCollector(ABC):
             return json.load(fh)
 
     def _require_session(self) -> None:
-        """Assert that a boto3 session is available (for live-mode guards)."""
+        """Raise a clear error if live mode is used without a boto3 session."""
         if self.session is None:
             raise RuntimeError(
                 f"{self.__class__.__name__} requires a boto3 Session when "

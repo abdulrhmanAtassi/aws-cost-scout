@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import datetime
-
+from __future__ import annotations
 
 @dataclass
 class Resource:
@@ -9,6 +9,7 @@ class Resource:
     service: str                 # "rds" | "dynamodb" | later "aurora", "opensearch", "docdb"
     region: str
     status: str
+    resource_type: str
     created_at: datetime | None
     config: dict = field(default_factory=dict)
     tags: dict = field(default_factory=dict)
