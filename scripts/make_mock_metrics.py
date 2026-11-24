@@ -31,6 +31,8 @@ SCENARIO = {
     "prod-mysql-large":        "busy",
     "staging-postgres-medium": "oversized",
     "dev-mysql-small":         "idle",
+    "prod-mysql-replica":      "idle",      # -> R6 idle replica
+    "old-reporting-db":        "stopped",   # -> R10 stopped, auto-restarts every 7 days
 }
 
 
@@ -39,7 +41,7 @@ def value(metric: str, stat: str, scenario: str, hour: float, rnd: random.Random
     day = (math.sin((hour - 8) / 24 * 2 * math.pi) + 1) / 2        # 0 at night -> 1 mid-day
     j = lambda lo, hi: rnd.uniform(lo, hi)                          # jitter
 
-    if scenario == "idle":
+    if scenario in ("idle", "stopped"):
         table = {
             "DatabaseConnections": 0,
             "CPUUtilization": j(1, 3),
@@ -52,6 +54,7 @@ def value(metric: str, stat: str, scenario: str, hour: float, rnd: random.Random
             "ReadLatency": j(0.0005, 0.001), "WriteLatency": j(0.001, 0.002),
             "DiskQueueDepth": j(0, 0.01),
             "BurstBalance": 100, "CPUCreditBalance": j(140, 144), "CPUCreditUsage": j(0, 0.05),
+            "ReplicaLag": j(0, 1),          # seconds behind the source (replicas only)
         }
     elif scenario == "oversized":
         table = {
@@ -102,6 +105,10 @@ def main():
             start = end - timedelta(days=spec.window_days)
             pts, t = [], start
             while t < end:
+                # stopped: CloudWatch only has data for ~3 h after each 7-day auto-restart
+                if scenario == "stopped" and (t - start) % timedelta(days=7) >= timedelta(hours=3):
+                    t += timedelta(seconds=spec.period_s)
+                    continue
                 v = value(spec.metric, spec.statistic, scenario, t.hour + t.minute / 60, rnd)
                 if v is not None:
                     pts.append([t.isoformat(), round(float(v), 4)])

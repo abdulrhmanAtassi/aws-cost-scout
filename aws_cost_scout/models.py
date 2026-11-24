@@ -66,3 +66,28 @@ class MetricAggregate:
     @property
     def has_data(self) -> bool:
         return self.count > 0
+    
+    
+    
+@dataclass
+class Finding:
+    rule_id: str                # "R1"                        which rule fired
+    arn: str                    # "arn:...:db:dev-mysql-small" which resource
+    resource_id: str            # "dev-mysql-small"            short name for the report
+    title: str                  # "Idle DB instance"
+    severity: str               # "HIGH" | "MEDIUM" | "LOW"    how urgent
+    confidence: str             # "HIGH" | "MEDIUM" | "LOW"    how sure we are (data amount)
+    evidence: dict              # {"connections max": (0, 0), "CPU p99 %": (3.0, 5.0), ...}
+    window_days: int            # 14                           how far back we looked
+    provenance: str             # "[AWS] Trusted Advisor + [Convention]"  where the threshold comes from
+    action: str                 # "Snapshot, then stop or delete"
+    savings_monthly: float | None = None   # 12.41 ($/month); None if no price available
+    pricing_basis: str = ""     # "On-Demand list price, us-east-1, 2026-11-24"
+    constraints: list[str] = field(default_factory=list)  # ["Stopped instances restart after 7 days"]
+    
+@dataclass
+class InsufficientData:
+    rule_id: str      # "R1"
+    arn: str
+    resource_id: str
+    reason: str       # "only 3 days of data (needs 14)" / "coverage 20% (needs 80%)"

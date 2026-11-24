@@ -80,7 +80,7 @@ class RDSCollector(BaseCollector):
 
     def metric_specs(self, res: Resource) -> list[MetricSpec]:
         d = (("DBInstanceIdentifier", res.id),)
-        W = 14  # window days; raise to 28 later for R2/R4/R5
+        W = 30  # R1 HIGH needs 30 d; R2/R4/R5 need 28 d; R10 needs 30 d
         specs = [
             # activity / idle (R1, R6)
             MetricSpec("AWS/RDS", "DatabaseConnections", d, "Maximum", 300, W),

@@ -108,7 +108,7 @@ def _call_get_metric_data(client, requests, batch, start, end) -> dict[int, list
         })
 
     points: dict[int, list] = defaultdict(list)
-    paginator = client.get_paginator("get_metric_data")
+    paginator = client.get_paginator("get_metric_data") # Helper we are not req here.
     for page in paginator.paginate(MetricDataQueries=queries,
                                    StartTime=start, EndTime=end,
                                    ScanBy="TimestampAscending"):
