@@ -221,3 +221,7 @@ __marimo__/
 *.pdf
 
 aws-cost-scout  Data Foundations and Rule Catalog.md
+
+snapshots/
+
+.vscode/

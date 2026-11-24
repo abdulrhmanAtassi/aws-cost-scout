@@ -1,6 +1,6 @@
+from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
-from __future__ import annotations
 
 @dataclass
 class Resource:
@@ -44,3 +44,25 @@ class MetricSeries:
 
     def values(self) -> list[float]:
         return [v for _, v in self.points]
+    
+@dataclass
+class MetricAggregate:
+    """Summary of one MetricSeries: what the rules actually read."""
+    metric: str                        # "CPUUtilization", or "ReadIOPS+WriteIOPS" for combined
+    statistic: str                     # the CloudWatch stat the points came from ("Maximum", ...)
+    window_days: int
+    coverage: float                    # observed points / expected points (0.0 – 1.0)
+    count: int                         # number of points actually present
+    p50: float | None = None
+    p95: float | None = None
+    p99: float | None = None
+    max: float | None = None
+    mean: float | None = None
+    min: float | None = None
+    sum: float | None = None
+    days_since_nonzero: float | None = None   # None = no non-zero value in the whole window
+    hours_at_floor: float | None = None       # only filled when a floor is given (Aurora ACU)
+
+    @property
+    def has_data(self) -> bool:
+        return self.count > 0
