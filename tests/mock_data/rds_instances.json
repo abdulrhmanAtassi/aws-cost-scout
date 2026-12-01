@@ -121,6 +121,48 @@
         }
       ],
       "EngineVersion": "8.0.35"
+    },
+    {
+      "DBInstanceIdentifier": "dev-postgres-m5",
+      "DBInstanceClass": "db.m5.large",
+      "Engine": "postgres",
+      "EngineVersion": "15.4",
+      "DBInstanceStatus": "available",
+      "MultiAZ": true,
+      "StorageType": "gp3",
+      "AllocatedStorage": 50,
+      "InstanceCreateTime": "2024-05-10T08:00:00Z",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "development"
+        },
+        {
+          "Key": "Team",
+          "Value": "data"
+        }
+      ]
+    },
+    {
+      "DBInstanceIdentifier": "test-mysql-burst",
+      "DBInstanceClass": "db.t3.small",
+      "Engine": "mysql",
+      "EngineVersion": "8.0.35",
+      "DBInstanceStatus": "available",
+      "MultiAZ": false,
+      "StorageType": "gp3",
+      "AllocatedStorage": 50,
+      "InstanceCreateTime": "2024-07-01T08:00:00Z",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "test"
+        },
+        {
+          "Key": "Team",
+          "Value": "qa"
+        }
+      ]
     }
   ]
 }

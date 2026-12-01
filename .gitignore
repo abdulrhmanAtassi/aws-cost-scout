@@ -226,3 +226,6 @@ snapshots/
 
 .vscode/
 Claude outputs/
+.claude/
+infra/
+tests/mock_data/metric_series.json

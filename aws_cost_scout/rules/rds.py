@@ -7,7 +7,7 @@ Each rule: rule(resource, agg, prices) -> None | InsufficientData | Finding
   - agg      : {"Metric:Statistic": MetricAggregate} for this resource
   - prices   : object with instance_monthly() / storage_monthly() and .basis
 
-Implemented: R1, R2, R6, R7, R8, R10.  Planned: R2–R5, R8, R9, R11, R12.
+Implemented: R1, R2, R3, R4, R6, R7, R8, R10.  Planned: R2–R5, R8, R9, R11, R12.
 """
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ from datetime import datetime, timezone
 
 from aws_cost_scout.models import Resource, MetricAggregate, Finding, InsufficientData
 from aws_cost_scout.pricing.class_specs import (
-    spec, smaller, newer_equivalents, burstable_max_credits,
+    spec, smaller, larger, newer_equivalents, burstable_max_credits,
+    burstable_baseline_pct, kind_and_generation,
 )
 from aws_cost_scout.rules.common import (
     DAYS_TOLERANCE, missing_data, classify_env, is_ignored, observed_days, confidence_by_days,
@@ -403,6 +404,10 @@ def r8_newer_generation(res: Resource, agg: Agg, prices) -> Finding | Insufficie
     if cur_price is None:
         return InsufficientData("R8", res.arn, res.id, f"no price for {cls} / {engine}")
 
+    if cur.burstable and (cr := agg.get(CREDITS)) and cr.has_data:
+        cap = burstable_max_credits(cls)
+        if cap and cr.min < 0.10 * cap:
+            return None                      # out of credits: R3 says upsize, not swap
     priced = [(prices.instance_monthly(x, engine, multi, lic), x) for x in newer_equivalents(cls, prices, engine)]
     priced = [(p_, x) for p_, x in priced if p_ is not None and p_ < cur_price]
     if not priced:
@@ -585,11 +590,265 @@ def r2_overprovisioned(res: Resource, agg: Agg, prices) -> Finding | Insufficien
 
 
 # ----------------------------------------------------------------------
+# R3 — Burstable-class fit: guard and opportunity  (doc section 7, R3)
+# ----------------------------------------------------------------------
+
+R3_MIN_DAYS, R3_HIGH_DAYS = 14, 30
+R3_CREDIT_LOW_SHARE = 0.10        # credit balance below 10% of the class maximum [Convention]
+R3_CPU_P99_MAX      = 20.0        # non-burstable with CPU p99 < 20% -> burstable candidate [Convention]
+R3_HEADROOM         = 80.0        # projected CPU p99 / memory on the burstable target [Convention]
+
+
+def r3_burstable_fit(res: Resource, agg: Agg, prices) -> Finding | InsufficientData | None:
+    """
+    Two cases (doc R3):
+      A. db.t* instance that runs out of CPU credits -> under-provisioned:
+         suggest one size up (never downsize; R2 is suppressed by its credit guard).
+      B. Non-burstable instance in dev/test with CPU p99 < 20% -> a db.t* class
+         can carry it if projected CPU stays under the class baseline and memory fits.
+    """
+    c = res.config
+    if not hasattr(prices, "hardware"):
+        return None
+    if res.status != "available" or is_ignored(res):
+        return None
+    if (r := missing_data("R3", res, agg, [CPU], min_coverage=0.0)) is not None:
+        return r
+    cpu = agg[CPU]
+    days = observed_days(cpu)
+    conf = confidence_by_days(days, R3_MIN_DAYS, R3_MIN_DAYS, R3_HIGH_DAYS)
+    if conf is None:
+        return InsufficientData("R3", res.arn, res.id, f"only {days:.1f} days of data (needs {R3_MIN_DAYS})")
+
+    cls, engine = c.get("instance_class"), c.get("engine")
+    multi, lic = bool(c.get("multi_az")), c.get("license_model")
+    cur = spec(cls, prices, engine)
+    if cur is None:
+        return InsufficientData("R3", res.arn, res.id, f"{cls} not found in the Price List for {engine}")
+    cur_price = prices.instance_monthly(cls, engine, multi, lic)
+
+    # ---------------- Case A: burstable instance starving for credits ----------------
+    if cur.burstable:
+        cr = agg.get(CREDITS)
+        cap = burstable_max_credits(cls)
+        if not (cr and cr.has_data and cap):
+            return None
+        if cr.min >= R3_CREDIT_LOW_SHARE * cap:
+            return None                      # credits never ran low: fits its class
+        bigger = larger(cls, prices, 1, engine)
+        big_price = prices.instance_monthly(bigger, engine, multi, lic) if bigger else None
+        extra = round(big_price - cur_price, 2) if (big_price is not None and cur_price is not None) else None
+        baseline = burstable_baseline_pct(cls)
+        return Finding(
+            rule_id="R3",
+            arn=res.arn,
+            resource_id=res.id,
+            title="Out of CPU credits (under-sized)",
+            severity="MEDIUM",
+            confidence=conf,
+            evidence={
+                "Class":                 (f"{cls} ({cur.vcpu} vCPU, {cur.memory_gib:g} GiB)", "—"),
+                "CPU credit balance (min)": (round(cr.min, 1), f">= {R3_CREDIT_LOW_SHARE * cap:.0f} (10% of {cap})"),
+                "CPU p99 (%)":           (round(cpu.p99, 1), f"baseline {baseline}%" if baseline else "—"),
+                "Suggested class":       (bigger or "next size not offered: consider a db.m* class", "one size up"),
+                "Days of data":          (round(days, 1), f">= {R3_MIN_DAYS}"),
+            },
+            window_days=round(days),
+            provenance="[AWS] credit metrics are published every 5 min; [Convention] balance < 10% of max "
+                       "for any interval = under-provisioned (doc R3)",
+            action=(f"Do not downsize. Move to {bigger} (or a non-burstable db.m* class if CPU stays above "
+                    "the baseline most of the day)." if bigger else
+                    "Do not downsize. Move to a non-burstable db.m* class."),
+            savings_monthly=None,            # performance fix, not a saving
+            pricing_basis=prices.basis,
+            constraints=[
+                *([f"Upsizing adds about ${extra:.2f}/month"] if extra is not None else []),
+                "RDS db.t3/db.t4g run in Unlimited mode by default: running out of credits is billed "
+                "as surplus credits (check the CPUSurplusCreditsCharged metric)",
+                "R2 (downsizing) is suppressed for this instance by its CPU-credit guard",
+            ],
+        )
+
+    # ---------------- Case B: non-burstable, low steady CPU, non-prod ----------------
+    if classify_env(res) != "nonprod":
+        return None                          # doc: only dev/test instances
+    if cpu.p99 >= R3_CPU_P99_MAX or cur_price is None:
+        return None
+    conn = agg.get(CONN)
+    if conn and conn.has_data and conn.max == 0:
+        return None                          # idle: R1 owns it
+    mem = agg.get(MEM_FREE)
+    if not (mem and mem.has_data and cur.memory_gib):
+        return None
+    mem_used_gib = max(0.0, cur.memory_gib - mem.p1 / GiB)
+
+    options = []
+    for cand in prices.offered_classes(engine):
+        cs = spec(cand, prices, engine)
+        kg = kind_and_generation(cs.family) if cs else None
+        if not cs or not cs.burstable or not kg or kg[1] < 3:   # current burstable families only (t3, t4g)
+            continue
+        price = prices.instance_monthly(cand, engine, multi, lic)
+        base = burstable_baseline_pct(cand)
+        if price is None or base is None or price >= cur_price or not cs.memory_gib:
+            continue
+        cpu_mean_c = cpu.mean * cur.vcpu / cs.vcpu          # sustained load vs the class baseline
+        cpu_p99_c  = cpu.p99 * cur.vcpu / cs.vcpu
+        mem_c      = 100 * mem_used_gib / cs.memory_gib
+        if cpu_mean_c <= base and cpu_p99_c <= R3_HEADROOM and mem_c <= R3_HEADROOM:
+            options.append((price, cand, cs, cpu_mean_c, cpu_p99_c, mem_c, base))
+    if not options:
+        return None
+    price, target, tgt, cpu_mean_c, cpu_p99_c, mem_c, base = min(options, key=lambda o: o[0])
+
+    return Finding(
+        rule_id="R3",
+        arn=res.arn,
+        resource_id=res.id,
+        title="Burstable candidate (low steady CPU)",
+        severity="MEDIUM",
+        confidence=conf,
+        evidence={
+            "Current class":            (f"{cls} ({cur.vcpu} vCPU, {cur.memory_gib:g} GiB)", "—"),
+            "Environment":              (classify_env(res), "nonprod"),
+            "CPU p99 (%)":              (round(cpu.p99, 1), f"< {R3_CPU_P99_MAX:g}"),
+            "Memory used p99":          (f"{mem_used_gib:.2f} GiB", "—"),
+            "Target class":             (f"{target} ({tgt.vcpu} vCPU, {tgt.memory_gib:g} GiB)", "burstable"),
+            "Projected CPU mean":       (f"{cpu_mean_c:.0f}%", f"<= baseline {base:g}%"),
+            "Projected CPU p99 / memory": (f"{cpu_p99_c:.0f}% / {mem_c:.0f}%", f"<= {R3_HEADROOM:g}%"),
+            "Price":                    (f"${cur_price:.2f} -> ${price:.2f}/month", "—"),
+        },
+        window_days=round(days),
+        provenance="[Convention] doc R3: non-burstable class with CPU p99 < 20% and a dev/test tag; "
+                   "target must sustain the mean load under its baseline",
+        action=(f"Move to {target} during the maintenance window (reboot). Watch CPUCreditBalance for "
+                "two weeks after the change."),
+        savings_monthly=round(cur_price - price, 2),
+        pricing_basis=prices.basis,
+        constraints=[
+            "Burstable classes in Unlimited mode bill surplus credits if load grows",
+            "Environment is inferred from tags/name: confirm it is not production",
+            *(["Graviton is ARM: test the application on the new class first"] if tgt.graviton and not cur.graviton else []),
+        ],
+    )
+
+
+# ----------------------------------------------------------------------
+# R4 — Over-allocated storage  (doc section 7, R4)
+# ----------------------------------------------------------------------
+
+R4_MIN_DAYS, R4_DEFAULT_DAYS, R4_TREND_DAYS = 14, 28, 180   # trend needs 180+ d (doc); we fetch 30
+R4_USED_MAX_PCT     = 20.0     # used < 20% of allocation  [Convention] Cloud Custodian example
+R4_PROJECTED_MAX    = 50.0     # projected use in 12 months < 50% of allocation [Convention]
+R4_HEADROOM         = 0.70     # target = projected use / 0.7 (30% headroom) [Convention]
+R4_MIN_TARGET_GIB   = 20       # RDS minimum for gp2/gp3
+R4_LOW_SAVINGS      = 20.0     # $/month below which severity is LOW [Convention]
+GP3_BIG_VOLUME_GIB  = 400      # gp3 baseline 12,000 IOPS at >= 400 GiB (MySQL, PostgreSQL, MariaDB, Db2)
+
+FREE_STORAGE = "FreeStorageSpace:Minimum"
+IOPS_MAX     = "ReadIOPS+WriteIOPS:Maximum"
+
+
+def r4_overallocated_storage(res: Resource, agg: Agg, prices) -> Finding | InsufficientData | None:
+    """
+    Much more storage allocated than used. RDS storage can only be increased,
+    so the fix is migrating to a smaller volume on a new instance.
+    """
+    c = res.config
+    if res.status != "available" or is_ignored(res):
+        return None
+    stype = c.get("storage_type")
+    engine = (c.get("engine") or "").lower()
+    alloc = float(c.get("allocated_storage_gb") or 0)
+    if alloc <= R4_MIN_TARGET_GIB:
+        return None
+    # Guards that depend only on configuration (doc R4)
+    if stype in ("io1", "io2"):
+        return None                          # IOPS-to-GiB ratio drives the size
+    if engine.startswith(("sqlserver", "oracle")):
+        return None                          # size follows licence / tempdb needs
+
+    if (r := missing_data("R4", res, agg, [FREE_STORAGE], min_coverage=0.0)) is not None:
+        return r
+    free = agg[FREE_STORAGE]
+    days = observed_days(free)
+    conf = confidence_by_days(days, R4_MIN_DAYS, R4_DEFAULT_DAYS, R4_TREND_DAYS)
+    if conf is None:
+        return InsufficientData("R4", res.arn, res.id, f"only {days:.1f} days of data (needs {R4_MIN_DAYS})")
+
+    conn = agg.get(CONN)
+    if conn and conn.has_data and conn.max == 0:
+        return None                          # idle: R1 / R6 recommend deleting the whole instance
+
+    used_gib = max(0.0, alloc - free.min / GiB)              # worst moment = least free space
+    used_pct = 100 * used_gib / alloc
+    growth_gib_month = max(0.0, -(free.slope_per_day or 0.0) * 30 / GiB)   # free space shrinking = growth
+    used_12m = used_gib + 12 * growth_gib_month
+    projected_pct = 100 * used_12m / alloc
+    if not (used_pct < R4_USED_MAX_PCT and projected_pct < R4_PROJECTED_MAX):
+        return None
+
+    target = max(R4_MIN_TARGET_GIB, int(-(-used_12m // R4_HEADROOM)))   # ceil(used_12m / 0.7)
+    if target >= alloc:
+        return None
+
+    # IOPS guards: shrinking must not cut the volume's baseline IOPS below what is used
+    iops = agg.get(IOPS_MAX)
+    need = iops.p99 if (iops and iops.has_data) else None
+    if need is not None:
+        if stype == "gp2" and need > 0.8 * max(100, 3 * target):
+            return None                      # gp2 size was chosen for its 3 IOPS/GiB
+        if (stype == "gp3" and alloc >= GP3_BIG_VOLUME_GIB and target < GP3_BIG_VOLUME_GIB
+                and need > 0.8 * 3000):
+            return None                      # would drop from 12,000 to 3,000 baseline IOPS
+
+    multi = bool(c.get("multi_az"))
+    savings = prices.storage_monthly(stype, alloc - target, multi)
+
+    return Finding(
+        rule_id="R4",
+        arn=res.arn,
+        resource_id=res.id,
+        title="Over-allocated storage",
+        severity="MEDIUM" if (savings or 0) >= R4_LOW_SAVINGS else "LOW",
+        confidence=conf,
+        evidence={
+            "Allocated":               (f"{alloc:g} GiB {stype}", "—"),
+            "Used (peak)":             (f"{used_gib:.1f} GiB ({used_pct:.0f}%)", f"< {R4_USED_MAX_PCT:g}%"),
+            "Growth":                  (f"{growth_gib_month:.2f} GiB/month", "from the last 30 days"),
+            "Projected use in 12 months": (f"{used_12m:.1f} GiB ({projected_pct:.0f}%)", f"< {R4_PROJECTED_MAX:g}%"),
+            "Target size":             (f"{target} GiB", "projected / 0.7, min 20"),
+            "IOPS p99 (peak)":         (round(need, 1) if need is not None else "no data",
+                                        f"<= 80% of target baseline ({max(100, 3 * target) if stype == 'gp2' else 3000})"),
+            "Days of data":            (round(days, 1), f">= {R4_MIN_DAYS} (trend wants {R4_TREND_DAYS})"),
+        },
+        window_days=round(days),
+        provenance="[Convention] Cloud Custodian (< 20% used); [AWS] modify can only increase storage, "
+                   "Blue/Green Deployments support storage shrink (Nov 2024); target with 30% headroom (doc R4)",
+        action=(f"RDS cannot shrink storage with a normal modify. Use an RDS Blue/Green Deployment with "
+                f"{target} GiB gp3 storage on the green instance, then switch over "
+                "(supported for PostgreSQL 12+, MySQL 5.7+, MariaDB 10.4+). Otherwise create a new instance "
+                f"with {target} GiB and move the data with dump/restore or AWS DMS. A snapshot restore "
+                "cannot be smaller than the original allocation."
+                + (f" Keep storage autoscaling on (max {c.get('max_allocated_storage_gb')} GiB)."
+                   if c.get("max_allocated_storage_gb") else "")),
+        savings_monthly=savings,
+        pricing_basis=prices.basis,
+        constraints=[
+            "Blue/Green switchover still drops writes briefly; plan a window",
+            "Blue/Green shrink may fail with storage autoscaling on: disable it during the deployment",
+            "Growth is estimated from 30 days only; the doc recommends 180+ days for the trend",
+            "Provisioned IOPS / throughput extras are not included in the savings",
+        ],
+    )
+
+
+# ----------------------------------------------------------------------
 # registry
 # ----------------------------------------------------------------------
 
-RDS_RULES = [r1_idle_instance, r2_overprovisioned, r6_idle_replica,
-             r7_multi_az_nonprod, r8_newer_generation, r10_stopped_instance]
+RDS_RULES = [r1_idle_instance, r2_overprovisioned, r3_burstable_fit, r4_overallocated_storage,
+             r6_idle_replica, r7_multi_az_nonprod, r8_newer_generation, r10_stopped_instance]
 
 
 def evaluate(res: Resource, agg: Agg, prices) -> list[Finding | InsufficientData]:

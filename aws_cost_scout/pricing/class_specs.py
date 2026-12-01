@@ -90,6 +90,18 @@ def smaller(cls: str, pl, steps: int = 1, engine: str | None = None) -> str | No
     return ladder[i] if i >= 0 else None
 
 
+def larger(cls: str, pl, steps: int = 1, engine: str | None = None) -> str | None:
+    """The class `steps` sizes larger in the same family; None if there is none."""
+    p = parse(cls)
+    if p is None:
+        return None
+    ladder = family_ladder(p[0], pl, engine)
+    if cls not in ladder:
+        return None
+    i = ladder.index(cls) + steps
+    return ladder[i] if i < len(ladder) else None
+
+
 def graviton_equivalents(cls: str, pl, engine: str | None = None) -> list[str]:
     """
     Same-size Graviton classes of the same kind (t / m / r), offered for the

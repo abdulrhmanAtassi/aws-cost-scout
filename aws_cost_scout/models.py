@@ -62,6 +62,7 @@ class MetricAggregate:
     mean: float | None = None
     min: float | None = None
     sum: float | None = None
+    slope_per_day: float | None = None        # least-squares trend (units per day); R4 growth
     days_since_nonzero: float | None = None   # None = no non-zero value in the whole window
     hours_at_floor: float | None = None       # only filled when a floor is given (Aurora ACU)
 

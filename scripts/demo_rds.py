@@ -118,7 +118,7 @@ def main():
             print(f" {r.id:26} OK — no waste found")
         for x in out:
             if isinstance(x, Finding):
-                print(f" {r.id:26} {x.rule_id:4} {x.title:46} sev {x.severity:6} conf {x.confidence:6} ${fmt(x.savings_monthly, 2)}/mo")
+                print(f" {r.id:26} {x.rule_id:4} {x.title:46} sev {x.severity:6} conf {x.confidence:6} " + (f"${x.savings_monthly:.2f}/mo" if x.savings_monthly is not None else "performance fix"))
             else:
                 print(f" {r.id:26} {x.rule_id:4} not evaluated: {x.reason}")
 
@@ -132,7 +132,8 @@ def main():
         for k, (v, lim) in f.evidence.items():
             print(f"   {k:31}{str(v):38}{lim}")
         print(f"   Action : {f.action}")
-        print(f"   Savings: ${fmt(f.savings_monthly, 2)}/month  ({f.pricing_basis})")
+        print(f"   Savings: " + (f"${f.savings_monthly:.2f}/month  ({f.pricing_basis})" if f.savings_monthly is not None
+                                     else "none: performance fix (see constraints for the cost)"))
         for cst in f.constraints:
             print(f"   ⚠ {cst}")
 

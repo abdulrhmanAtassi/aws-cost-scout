@@ -33,6 +33,8 @@ SCENARIO = {
     "dev-mysql-small":         "idle",
     "prod-mysql-replica":      "idle",      # -> R6 idle replica
     "old-reporting-db":        "stopped",   # -> R10 stopped, auto-restarts every 7 days
+    "dev-postgres-m5":         "lowcpu",    # -> R3 burstable candidate (+ R7 Multi-AZ on dev)
+    "test-mysql-burst":        "starved",   # -> R3 out of CPU credits
 }
 
 
@@ -63,12 +65,40 @@ def value(metric: str, stat: str, scenario: str, hour: float, rnd: random.Random
             "ReadIOPS": 5 + 30 * day + j(0, 5), "WriteIOPS": 3 + 15 * day + j(0, 3),
             "FreeableMemory": (3.3 - 0.3 * day) * GiB,
             "SwapUsage": 0,
-            "FreeStorageSpace": 80 * GiB,
+            "FreeStorageSpace": 92 * GiB,          # 8 of 100 GiB used -> R4
             "ReadThroughput": (50 + 300 * day) * 1024, "WriteThroughput": (30 + 150 * day) * 1024,
             "NetworkReceiveThroughput": (20 + 200 * day) * 1024, "NetworkTransmitThroughput": (20 + 250 * day) * 1024,
             "ReadLatency": j(0.0008, 0.0015), "WriteLatency": j(0.0015, 0.003),
             "DiskQueueDepth": j(0, 0.2),
             "BurstBalance": j(97, 100), "CPUCreditBalance": j(500, 576), "CPUCreditUsage": j(0.2, 1.0),
+        }
+    elif scenario == "lowcpu":
+        table = {
+            "DatabaseConnections": round(3 + 10 * day + j(0, 2)),
+            "CPUUtilization": 2 + 6 * day + j(0, 2),
+            "ReadIOPS": 5 + 20 * day + j(0, 4), "WriteIOPS": 3 + 10 * day + j(0, 2),
+            "FreeableMemory": (6.2 - 0.4 * day) * GiB,
+            "SwapUsage": 0,
+            "FreeStorageSpace": 40 * GiB,
+            "ReadThroughput": (20 + 200 * day) * 1024, "WriteThroughput": (10 + 100 * day) * 1024,
+            "NetworkReceiveThroughput": (20 + 150 * day) * 1024, "NetworkTransmitThroughput": (20 + 200 * day) * 1024,
+            "ReadLatency": j(0.0008, 0.0015), "WriteLatency": j(0.0015, 0.003),
+            "DiskQueueDepth": j(0, 0.1),
+        }
+    elif scenario == "starved":
+        table = {
+            "DatabaseConnections": round(5 + 25 * day + j(0, 3)),
+            "CPUUtilization": min(100, 25 + 55 * day + j(0, 8)),
+            "ReadIOPS": 50 + 300 * day + j(0, 30), "WriteIOPS": 30 + 150 * day + j(0, 20),
+            "FreeableMemory": (0.9 - 0.3 * day) * GiB,
+            "SwapUsage": j(0, 20) * 1024 ** 2,
+            "FreeStorageSpace": 30 * GiB,
+            "ReadThroughput": (1 + 6 * day) * 1024 ** 2, "WriteThroughput": (0.5 + 3 * day) * 1024 ** 2,
+            "NetworkReceiveThroughput": (0.5 + 4 * day) * 1024 ** 2, "NetworkTransmitThroughput": (0.5 + 5 * day) * 1024 ** 2,
+            "ReadLatency": j(0.001, 0.003), "WriteLatency": j(0.002, 0.005),
+            "DiskQueueDepth": j(0.2, 2),
+            "CPUCreditBalance": max(0.0, 576 * (1 - day) - 40 + j(0, 10)),   # drains to ~0 every afternoon
+            "CPUCreditUsage": 2 + 8 * day + j(0, 1),
         }
     else:  # busy
         table = {

@@ -60,6 +60,7 @@ def summarize(series: MetricSeries, floor: float | None = None) -> MetricAggrega
     agg.sum  = sum(values)
     agg.mean = agg.sum / n
     agg.days_since_nonzero = _days_since_nonzero(series)
+    agg.slope_per_day = _slope_per_day(series)
 
     if floor is not None:
         at_floor = sum(1 for v in values if v <= floor)
@@ -118,6 +119,22 @@ def _percentile(sorted_values: list[float], p: float) -> float:
     hi = min(lo + 1, len(sorted_values) - 1)
     frac = pos - lo
     return sorted_values[lo] + (sorted_values[hi] - sorted_values[lo]) * frac
+
+
+def _slope_per_day(series: MetricSeries) -> float | None:
+    """Least-squares slope of value over time, in units per day (None with < 2 points)."""
+    pts = series.points
+    if len(pts) < 2:
+        return None
+    t0 = pts[0][0]
+    xs = [(t - t0) / timedelta(days=1) for t, _ in pts]
+    ys = [v for _, v in pts]
+    n = len(xs)
+    mx, my = sum(xs) / n, sum(ys) / n
+    var = sum((x - mx) ** 2 for x in xs)
+    if var == 0:
+        return 0.0
+    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / var
 
 
 def _days_since_nonzero(series: MetricSeries) -> float | None:
