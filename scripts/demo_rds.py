@@ -12,6 +12,7 @@ Steps:
   4. Aggregate        metrics/aggregate.py   -> MetricAggregate (p99, max, coverage...)
   5. Rules            rules/rds.py           -> Finding / InsufficientData / OK
   6. Findings detail  evidence, action, savings
+  7. De-duplicate      engine/dedupe.py       -> one answer per resource, honest total
 """
 
 import argparse
@@ -25,6 +26,7 @@ from aws_cost_scout.pricing.price_list import PriceList, MOCK_FILE as PRICE_FIXT
 from aws_cost_scout.pricing.static import StaticPrices
 from aws_cost_scout.rules.common import classify_env, observed_days
 from aws_cost_scout.rules.rds import evaluate, RDS_RULES
+from aws_cost_scout.engine.dedupe import dedupe_all, total_savings
 
 LINE = "─" * 100
 
@@ -138,14 +140,31 @@ def main():
             print(f"   ⚠ {cst}")
 
     # ------------------------------------------------------------------
+    step(7, "De-duplicate", "one answer per resource: delete beats everything; one instance change + one storage change", args.pause)
+    deduped = dedupe_all(resources, results)
+    for rr in deduped:
+        line = f" {rr.resource.id:26}"
+        if not (rr.kept or rr.performance or rr.alternatives):
+            print(line + "OK")
+            continue
+        kept = ", ".join(f"{f.rule_id} ${f.savings_monthly:.2f}" for f in rr.kept) or "—"
+        print(line + f"keep: {kept:34} → ${rr.savings_monthly:,.2f}/mo")
+        for f, why in rr.alternatives:
+            print(f" {'':26}  alt: {f.rule_id} ${f.savings_monthly:.2f}  ({why})")
+        for f in rr.performance:
+            print(f" {'':26}  perf: {f.rule_id} {f.title}")
+
+    # ------------------------------------------------------------------
     print(f"\n{LINE}\n SUMMARY\n{LINE}")
-    total = sum(f.savings_monthly or 0 for f in findings)
+    raw_total = sum(f.savings_monthly or 0 for f in findings)
+    total = total_savings(deduped)
     by_rule = Counter(f.rule_id for f in findings)
     insufficient = sum(1 for out in results.values() for x in out if isinstance(x, InsufficientData))
-    print(f" Resources scanned : {len(resources)}")
-    print(f" Findings          : {len(findings)}  ({', '.join(f'{k}×{v}' for k, v in sorted(by_rule.items())) or '—'})")
-    print(f" Not evaluated     : {insufficient}")
-    print(f" Est. savings      : ${total:,.2f}/month  (${total * 12:,.2f}/year, before de-duplication)")
+    print(f" Resources scanned   : {len(resources)}")
+    print(f" Findings            : {len(findings)}  ({', '.join(f'{k}×{v}' for k, v in sorted(by_rule.items())) or '—'})")
+    print(f" Not evaluated       : {insufficient}")
+    print(f" Sum of all findings : ${raw_total:,.2f}/month  (double-counts overlapping findings)")
+    print(f" Est. savings        : ${total:,.2f}/month  (${total * 12:,.2f}/year, after de-duplication)")
     print()
 
 

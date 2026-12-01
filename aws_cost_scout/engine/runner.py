@@ -1,0 +1,66 @@
+"""
+engine/runner.py
+----------------
+The whole pipeline in one call:
+
+    collectors -> resources -> metric specs -> fetch -> aggregate -> rules -> dedupe
+
+    results = run(session=None, use_mock=True, region="us-east-1")
+
+Each service registers its collector and its rule evaluator in SERVICES.
+Aurora, DynamoDB, OpenSearch and DocumentDB plug in the same way.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from aws_cost_scout.collectors.rds import RDSCollector
+from aws_cost_scout.engine.dedupe import ResourceResult, dedupe_all
+from aws_cost_scout.metrics.aggregate import aggregate_all
+from aws_cost_scout.metrics.fetch import fetch
+from aws_cost_scout.pricing.price_list import PriceList, MOCK_FILE as PRICE_FIXTURE
+from aws_cost_scout.pricing.static import StaticPrices
+from aws_cost_scout.rules import rds as rds_rules
+
+# service name -> (collector class, evaluate(resource, agg, prices) -> list)
+SERVICES = {
+    "rds": (RDSCollector, rds_rules.evaluate),
+}
+
+
+@dataclass
+class RunResult:
+    results: list[ResourceResult]
+    pricing_basis: str
+    series_count: int
+
+    @property
+    def total_savings(self) -> float:
+        return round(sum(r.savings_monthly for r in self.results), 2)
+
+
+def pick_prices(session, use_mock: bool, region: str):
+    if not use_mock:
+        return PriceList(session=session, region=region)
+    return PriceList(use_mock=True) if PRICE_FIXTURE.exists() else StaticPrices()
+
+
+def run(session=None, use_mock: bool = False, region: str = "us-east-1",
+        services: list[str] | None = None, prices=None) -> RunResult:
+    prices = prices or pick_prices(session, use_mock, region)
+    all_results: list[ResourceResult] = []
+    series_count = 0
+
+    for name in services or list(SERVICES):
+        collector_cls, evaluate = SERVICES[name]
+        c = collector_cls(session=session, use_mock=use_mock, region=region)
+        resources = c.collect()
+        requests = [(r.arn, s) for r in resources for s in c.metric_specs(r)]
+        series = fetch(requests, session=session, use_mock=use_mock)
+        series_count += len(series)
+        aggs = aggregate_all(series)
+        raw = {r.arn: evaluate(r, aggs.get(r.arn, {}), prices) for r in resources}
+        all_results += dedupe_all(resources, raw)
+
+    return RunResult(results=all_results, pricing_basis=prices.basis, series_count=series_count)
