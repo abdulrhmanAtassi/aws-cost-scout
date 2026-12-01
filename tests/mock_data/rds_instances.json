@@ -163,6 +163,28 @@
           "Value": "qa"
         }
       ]
+    },
+    {
+      "DBInstanceIdentifier": "reports-pg-io1",
+      "DBInstanceClass": "db.r5.xlarge",
+      "Engine": "postgres",
+      "EngineVersion": "15.4",
+      "DBInstanceStatus": "available",
+      "MultiAZ": false,
+      "StorageType": "io1",
+      "AllocatedStorage": 400,
+      "Iops": 10000,
+      "InstanceCreateTime": "2023-11-15T08:00:00Z",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "analytics"
+        }
+      ]
     }
   ]
 }

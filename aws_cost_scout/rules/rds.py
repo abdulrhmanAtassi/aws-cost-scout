@@ -7,7 +7,7 @@ Each rule: rule(resource, agg, prices) -> None | InsufficientData | Finding
   - agg      : {"Metric:Statistic": MetricAggregate} for this resource
   - prices   : object with instance_monthly() / storage_monthly() and .basis
 
-Implemented: R1, R2, R3, R4, R6, R7, R8, R10.  Planned: R2–R5, R8, R9, R11, R12.
+Implemented: R1–R8, R10.  Planned: R2–R5, R8, R9, R11, R12.
 """
 
 from __future__ import annotations
@@ -844,11 +844,157 @@ def r4_overallocated_storage(res: Resource, agg: Agg, prices) -> Finding | Insuf
 
 
 # ----------------------------------------------------------------------
+# R5 — Storage type and provisioned IOPS / throughput mismatch  (doc section 7, R5)
+# ----------------------------------------------------------------------
+
+R5_MIN_DAYS, R5_HIGH_DAYS = 14, 28
+R5_FACTOR        = 0.8       # usage must stay under 80% of the gp3 baseline [Convention]
+R5_TARGET_MARGIN = 1.25      # extra gp3 IOPS/throughput set to p99 x 1.25 (doc R5 action)
+R5_BALANCE_MIN   = 20.0      # guard: credit balances below 20% = credit-starved volume (doc R5)
+R5_GP3_BIG_ENGINES = ("mysql", "postgres", "mariadb", "db2")
+
+TPUT_MAX = "ReadThroughput+WriteThroughput:Maximum"
+BALANCES = ("BurstBalance:Minimum", "EBSIOBalance%:Minimum", "EBSByteBalance%:Minimum")
+MiB = 1024 ** 2
+
+
+def _gp3_baseline(engine: str, gib: float) -> tuple[int, int]:
+    """gp3 baseline (IOPS, MiB/s) for RDS: 12,000 / 500 at >= 400 GiB for MySQL, PostgreSQL,
+    MariaDB and Db2; otherwise 3,000 / 125 (doc R5, RDS storage docs)."""
+    if gib >= GP3_BIG_VOLUME_GIB and (engine or "").lower().startswith(R5_GP3_BIG_ENGINES):
+        return 12000, 500
+    return 3000, 125
+
+
+def r5_storage_type_mismatch(res: Resource, agg: Agg, prices) -> Finding | InsufficientData | None:
+    """
+    Paying for storage performance the workload does not use:
+      A. io1 / io2 whose peak IOPS and throughput fit inside the gp3 baseline -> gp3
+      B. gp3 with extra IOPS / throughput above the baseline that is not used -> remove extras
+      C. gp2 -> gp3 when gp3 is cheaper per GB in the region (no credit pressure)
+    """
+    c = res.config
+    if res.status != "available" or is_ignored(res):
+        return None
+    stype = c.get("storage_type")
+    if stype not in ("io1", "io2", "gp3", "gp2"):
+        return None
+    if (r := missing_data("R5", res, agg, [IOPS_MAX, TPUT_MAX], min_coverage=0.0)) is not None:
+        return r
+    iops, tput = agg[IOPS_MAX], agg[TPUT_MAX]
+    days = min(observed_days(iops), observed_days(tput))
+    conf = confidence_by_days(days, R5_MIN_DAYS, R5_MIN_DAYS, R5_HIGH_DAYS)
+    if conf is None:
+        return InsufficientData("R5", res.arn, res.id, f"only {days:.1f} days of data (needs {R5_MIN_DAYS})")
+    conn = agg.get(CONN)
+    if conn and conn.has_data and conn.max == 0:
+        return None                          # idle: R1 / R6 recommend deleting it
+
+    # ---- guards: credit-starved volume or disk under pressure ----
+    for key in BALANCES:
+        if (b := agg.get(key)) and b.has_data and b.min < R5_BALANCE_MIN:
+            return None
+    for key in (R_LAT, W_LAT):
+        if (lat := agg.get(key)) and lat.has_data and lat.p99 > R2_LATENCY_MAX_S:
+            return None
+    if (q := agg.get(QUEUE)) and q.has_data and q.p99 > R2_QUEUE_MAX:
+        return None
+
+    engine = c.get("engine") or ""
+    gib = float(c.get("allocated_storage_gb") or 0)
+    multi = bool(c.get("multi_az"))
+    cur_iops = float(c.get("iops") or 0)
+    cur_tput = float(c.get("storage_throughput") or 0)
+    base_iops, base_tput = _gp3_baseline(engine, gib)
+    iops_p99, iops_max = iops.p99, iops.max
+    tput_p99 = tput.p99 / MiB
+
+    def extra_needed(p99: float, base: float) -> float:
+        need = p99 * R5_TARGET_MARGIN
+        return max(0.0, need - base)
+
+    case = None
+    if stype in ("io1", "io2"):
+        if iops_max <= R5_FACTOR * base_iops and tput_p99 <= R5_FACTOR * base_tput:
+            case = "A"
+            tgt_iops_extra, tgt_tput_extra = 0.0, 0.0
+            cur_cost = _add(prices.storage_monthly(stype, gib, multi),
+                            prices.iops_monthly(stype, cur_iops, multi))
+            new_cost = prices.storage_monthly("gp3", gib, multi)
+            title, target_desc = f"{stype} storage fits gp3", f"gp3, {gib:g} GiB at baseline ({base_iops:,} IOPS, {base_tput} MiB/s)"
+    elif stype == "gp3":
+        extra_iops = max(0.0, cur_iops - base_iops)
+        extra_tput = max(0.0, cur_tput - base_tput)
+        if (extra_iops or extra_tput) and iops_p99 <= R5_FACTOR * max(cur_iops, base_iops):
+            tgt_iops_extra = min(extra_iops, extra_needed(iops_p99, base_iops))
+            tgt_tput_extra = min(extra_tput, extra_needed(tput_p99, base_tput))
+            if tgt_iops_extra < extra_iops or tgt_tput_extra < extra_tput:
+                case = "B"
+                cur_cost = _add(prices.iops_monthly("gp3", extra_iops, multi),
+                                prices.throughput_monthly(extra_tput, multi))
+                new_cost = _add(prices.iops_monthly("gp3", tgt_iops_extra, multi),
+                                prices.throughput_monthly(tgt_tput_extra, multi)) or 0.0
+                title = "Unused gp3 IOPS / throughput"
+                target_desc = (f"gp3 {base_iops + tgt_iops_extra:,.0f} IOPS, "
+                               f"{base_tput + tgt_tput_extra:,.0f} MiB/s")
+    elif stype == "gp2":
+        cur_cost = prices.storage_monthly("gp2", gib, multi)
+        new_cost = prices.storage_monthly("gp3", gib, multi)
+        if cur_cost is not None and new_cost is not None and new_cost < cur_cost:
+            case = "C"
+            tgt_iops_extra, tgt_tput_extra = 0.0, 0.0
+            title, target_desc = "gp2 storage: gp3 is cheaper", f"gp3, {gib:g} GiB at baseline"
+    if case is None or cur_cost is None or new_cost is None:
+        return None
+    savings = round(cur_cost - new_cost, 2)
+    if savings <= 0:
+        return None
+
+    evidence = {
+        "Current storage":       (f"{gib:g} GiB {stype}" + (f", {cur_iops:,.0f} IOPS" if cur_iops else "")
+                                  + (f", {cur_tput:,.0f} MiB/s" if cur_tput else ""), "—"),
+        "IOPS p99 / max":        (f"{iops_p99:,.0f} / {iops_max:,.0f}", f"<= {R5_FACTOR * base_iops:,.0f} (80% of gp3 baseline)"),
+        "Throughput p99":        (f"{tput_p99:,.1f} MiB/s", f"<= {R5_FACTOR * base_tput:,.0f} MiB/s"),
+        "gp3 baseline":          (f"{base_iops:,} IOPS, {base_tput} MiB/s", f"{'>= 400 GiB' if base_iops == 12000 else '< 400 GiB or other engine'}"),
+        "Target":                (target_desc, "—"),
+        "Credit balances / latency": ("no pressure", "no guard triggered"),
+        "Cost":                  (f"${cur_cost:.2f} -> ${new_cost:.2f}/month", "—"),
+        "Days of data":          (round(days, 1), f">= {R5_MIN_DAYS} (HIGH >= {R5_HIGH_DAYS})"),
+    }
+    constraints = [
+        "At most four storage modifications per 24 hours; storage optimization can take several hours",
+        "IOPS/throughput changes on gp3 need no downtime",
+    ]
+    if getattr(prices, "used_static_fallback", False):
+        constraints.append("IOPS / throughput prices from the static table: refresh the price fixture")
+
+    return Finding(
+        rule_id="R5",
+        arn=res.arn,
+        resource_id=res.id,
+        title=title,
+        severity="MEDIUM" if savings >= R4_LOW_SAVINGS else "LOW",
+        confidence=conf,
+        evidence=evidence,
+        window_days=round(days),
+        provenance="[AWS] RDS storage baselines (gp3 3,000 IOPS / 125 MiB/s, 12,000 / 500 at >= 400 GiB); "
+                   "Compute Optimizer 'IOPS over-provisioned'; [Convention] 80% factor (doc R5)",
+        action=(f"ModifyDBInstance --storage-type gp3" + (f" --iops {base_iops + tgt_iops_extra:.0f}"
+                if case == "B" else "") + (f" --storage-throughput {base_tput + tgt_tput_extra:.0f}" if case == "B" else "")
+                + ". Apply in a low-traffic window and watch latency afterwards."),
+        savings_monthly=savings,
+        pricing_basis=prices.basis,
+        constraints=constraints,
+    )
+
+
+# ----------------------------------------------------------------------
 # registry
 # ----------------------------------------------------------------------
 
 RDS_RULES = [r1_idle_instance, r2_overprovisioned, r3_burstable_fit, r4_overallocated_storage,
-             r6_idle_replica, r7_multi_az_nonprod, r8_newer_generation, r10_stopped_instance]
+             r5_storage_type_mismatch, r6_idle_replica, r7_multi_az_nonprod, r8_newer_generation,
+             r10_stopped_instance]
 
 
 def evaluate(res: Resource, agg: Agg, prices) -> list[Finding | InsufficientData]:

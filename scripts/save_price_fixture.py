@@ -27,6 +27,7 @@ def main():
         pl.load_engine(eng)
         print(f"{eng:10} {len(pl.offered_classes(eng)):4} classes")
     pl.load_storage()
+    pl.load_iops()
 
     out = pl.save(MOCK_FILE)
     print(f"\nsaved -> {out}")
@@ -44,6 +45,10 @@ def main():
         print(f"  {cls:15} {pl.hardware(cls)}")
 
     print("\nstorage $/GB-month:", {k: v for k, v in pl._d["storage"].items()})
+    print("\nIOPS / throughput $/unit-month:", pl._d.get("iops"))
+    print("\nIOPS usagetypes seen (check IOPS_USAGE):")
+    for u in pl._d.get("iops_usagetypes", []):
+        print("  ", u)
     print("\nstorage usagetypes seen (check the mapping in STORAGE_USAGE):")
     for u in pl._d["storage_usagetypes"]:
         print("  ", u)

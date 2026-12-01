@@ -23,6 +23,10 @@ _STORAGE_GB_MONTH = {"gp2": 0.115, "gp3": 0.115, "io1": 0.125, "io2": 0.125, "st
 
 HOURS_PER_MONTH = 730
 
+# provisioned IOPS: USD per IOPS-month (io1/io2) or per IOPS above the gp3 baseline. Multi-AZ = 2x.
+_IOPS_MONTH = {"io1": 0.10, "io2": 0.10, "gp3": 0.02}
+_GP3_THROUGHPUT_MIBPS_MONTH = 0.08   # USD per MiB/s-month above the gp3 baseline
+
 
 class StaticPrices:
     basis = "Approximate On-Demand list price, us-east-1 (static table, not Price List)"
@@ -38,3 +42,10 @@ class StaticPrices:
         if price is None:
             return None
         return price * gb * (2 if multi_az else 1)
+
+    def iops_monthly(self, storage_type: str, iops: float, multi_az: bool) -> float | None:
+        price = _IOPS_MONTH.get(storage_type)
+        return None if price is None else round(price * iops * (2 if multi_az else 1), 2)
+
+    def throughput_monthly(self, mibps: float, multi_az: bool) -> float | None:
+        return round(_GP3_THROUGHPUT_MIBPS_MONTH * mibps * (2 if multi_az else 1), 2)

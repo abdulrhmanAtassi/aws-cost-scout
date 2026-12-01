@@ -35,6 +35,7 @@ SCENARIO = {
     "old-reporting-db":        "stopped",   # -> R10 stopped, auto-restarts every 7 days
     "dev-postgres-m5":         "lowcpu",    # -> R3 burstable candidate (+ R7 Multi-AZ on dev)
     "test-mysql-burst":        "starved",   # -> R3 out of CPU credits
+    "reports-pg-io1":          "io_light",  # -> R5 io1 with 10,000 IOPS, uses ~1,500
 }
 
 
@@ -99,6 +100,19 @@ def value(metric: str, stat: str, scenario: str, hour: float, rnd: random.Random
             "DiskQueueDepth": j(0.2, 2),
             "CPUCreditBalance": max(0.0, 576 * (1 - day) - 40 + j(0, 10)),   # drains to ~0 every afternoon
             "CPUCreditUsage": 2 + 8 * day + j(0, 1),
+        }
+    elif scenario == "io_light":
+        table = {
+            "DatabaseConnections": round(15 + 40 * day + j(0, 5)),
+            "CPUUtilization": 35 + 35 * day + j(0, 6),
+            "ReadIOPS": 150 + 900 * day + j(0, 80), "WriteIOPS": 80 + 400 * day + j(0, 40),
+            "FreeableMemory": (6 - 2.5 * day) * GiB,
+            "SwapUsage": 0,
+            "FreeStorageSpace": 150 * GiB,
+            "ReadThroughput": (5 + 40 * day) * 1024 ** 2, "WriteThroughput": (2 + 15 * day) * 1024 ** 2,
+            "NetworkReceiveThroughput": (2 + 15 * day) * 1024 ** 2, "NetworkTransmitThroughput": (3 + 25 * day) * 1024 ** 2,
+            "ReadLatency": j(0.0005, 0.0012), "WriteLatency": j(0.001, 0.002),
+            "DiskQueueDepth": j(0.1, 1),
         }
     else:  # busy
         table = {

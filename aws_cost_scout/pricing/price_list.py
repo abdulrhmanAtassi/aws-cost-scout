@@ -67,7 +67,18 @@ _SKIP_USAGE = ("IOOptimized", "ExtendedSupport", "Outposts", "Mirror", "Multi-AZ
 
 def _empty(region: str) -> dict:
     return {"region": region, "retrieved": None, "engines_loaded": [], "storage_loaded": False,
-            "instances": {}, "hardware": {}, "storage": {}, "storage_usagetypes": []}
+            "instances": {}, "hardware": {}, "storage": {}, "storage_usagetypes": [],
+            "iops_loaded": False, "iops": {}, "iops_usagetypes": []}
+
+
+# usagetype fragment -> price kind (checked in order; io2 before io1)
+IOPS_USAGE = [
+    ("GP3-Throughput",  "gp3_throughput"),
+    ("GP3-PIOPS",       "gp3"),
+    ("PIOPS-IO2",       "io2"),
+    ("IO2-PIOPS",       "io2"),
+    ("PIOPS",           "io1"),
+]
 
 
 class PriceList:
@@ -117,6 +128,30 @@ class PriceList:
                           if k.endswith(f"|{storage_type}|{m}")), None)
         return round(price * gb, 2) if price is not None else None
 
+    def iops_monthly(self, storage_type: str, iops: float, multi_az: bool) -> float | None:
+        """Provisioned IOPS (io1/io2) or IOPS above the gp3 baseline, per month."""
+        price = self._iops_price(storage_type, multi_az)
+        return None if price is None else round(price * iops, 2)
+
+    def throughput_monthly(self, mibps: float, multi_az: bool) -> float | None:
+        """gp3 throughput above the baseline (MiB/s), per month."""
+        price = self._iops_price("gp3_throughput", multi_az)
+        return None if price is None else round(price * mibps, 2)
+
+    def _iops_price(self, kind: str, multi_az: bool) -> float | None:
+        self._ensure_iops()
+        d = self._d.setdefault("iops", {})
+        m = int(bool(multi_az))
+        price = next((p for k, p in d.items() if k.endswith(f"|{kind}|{m}")), None)
+        if price is None:
+            # not in this price set (e.g. an older fixture): fall back to the static table
+            from aws_cost_scout.pricing.static import StaticPrices
+            self.used_static_fallback = True
+            st = StaticPrices()
+            one = st.throughput_monthly(1, multi_az) if kind == "gp3_throughput" else st.iops_monthly(kind, 1, multi_az)
+            return one
+        return price
+
     # ------------------------------------------------------------------
     # Hardware facts (used by pricing/class_specs.py)
     # ------------------------------------------------------------------
@@ -146,6 +181,9 @@ class PriceList:
     def load_storage(self) -> None:
         self._ensure_storage()
 
+    def load_iops(self) -> None:
+        self._ensure_iops()
+
     def save(self, path: Path) -> Path:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -168,6 +206,13 @@ class PriceList:
             return
         self._fetch_storage()
         self._d["storage_loaded"] = True
+        self._write_cache()
+
+    def _ensure_iops(self) -> None:
+        if self.use_mock or self._d.get("iops_loaded"):
+            return
+        self._fetch_iops()
+        self._d["iops_loaded"] = True
         self._write_cache()
 
     # ------------------------------------------------------------------
@@ -238,6 +283,28 @@ class PriceList:
             old = self._d["storage"].get(key)
             self._d["storage"][key] = price if old is None else min(old, price)
         self._d["storage_usagetypes"] = sorted(seen)
+
+    def _fetch_iops(self) -> None:
+        seen = set()
+        self._d.setdefault("iops", {})
+        for family in ("Provisioned IOPS", "Provisioned Throughput"):
+            for rec in self._products({"productFamily": family, "regionCode": self.region}):
+                a = rec["product"]["attributes"]
+                usage = a.get("usagetype", "")
+                seen.add(f"{family}: {usage}")
+                if a.get("locationType", "AWS Region") != "AWS Region":
+                    continue
+                if "Aurora" in usage or any(x in usage for x in _SKIP_USAGE):
+                    continue
+                kind = next((k for frag, k in IOPS_USAGE if frag in usage), None)
+                price = _on_demand_usd(rec)
+                if kind is None or not price:
+                    continue
+                multi = int("Multi-AZ" in usage or a.get("deploymentOption") == "Multi-AZ")
+                key = f"{a.get('databaseEngine', 'Any')}|{kind}|{multi}"
+                old = self._d["iops"].get(key)
+                self._d["iops"][key] = price if old is None else min(old, price)
+        self._d["iops_usagetypes"] = sorted(seen)
 
     # ------------------------------------------------------------------
     # helpers
