@@ -1,0 +1,11 @@
+--- a/aws_cost_scout/models.py	2026-11-30 23:22:40.821780311 +0300
++++ b/aws_cost_scout/models.py	2026-11-30 23:22:40.849574836 +0300
+@@ -1,6 +1,7 @@
++from __future__ import annotations
++
+ from dataclasses import dataclass, field
+ from datetime import datetime
+-from __future__ import annotations
+ 
+ @dataclass
+ class Resource:

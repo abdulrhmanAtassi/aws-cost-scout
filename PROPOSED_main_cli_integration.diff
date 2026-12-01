@@ -1,0 +1,24 @@
+--- a/aws_cost_scout/cli.py	2026-11-30 23:22:40.820206033 +0300
++++ b/aws_cost_scout/cli.py	2026-11-30 23:22:40.849805354 +0300
+@@ -192,6 +192,10 @@
+         if verbose:
+             vlog.layer1_cloudwatch_table(db_data, metrics)
+ 
++        # ── Step 3b : DynamoDB + DocumentDB ──────────────────────────
++        from aws_cost_scout.dynamodb_documentdb_cli import run_scans
++        all_ids = all_ids + [None] * run_scans(session, mock, region, ["dynamodb", "documentdb"], db_data)
++
+         # ── Step 4 : analysis ────────────────────────────────────────
+         if verbose:
+             vlog.section_header(2, "Analysis Engine")
+@@ -201,8 +205,8 @@
+             _tick("[cyan]Analysing resources…[/cyan]")
+ 
+         try:
+-            from aws_cost_scout.analyzers.recommendations import RecommendationEngine
+-            report = RecommendationEngine().run(db_data, metrics)
++            from aws_cost_scout.analyzers.dynamodb_documentdb_engine import DynamoDBDocumentDBEngine
++            report = DynamoDBDocumentDBEngine(include_rds=True).run(db_data, metrics)
+         except Exception as exc:
+             err_console.print(f"\n[bold red][!] Analysis failed:[/bold red] {exc}")
+             sys.exit(1)
