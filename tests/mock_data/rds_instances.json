@@ -43,7 +43,8 @@
           "Key": "Environment",
           "Value": "development"
         }
-      ]
+      ],
+      "EngineVersion": "15.4"
     },
     {
       "DBInstanceIdentifier": "staging-postgres-medium",
@@ -118,7 +119,8 @@
           "Key": "Environment",
           "Value": "production"
         }
-      ]
+      ],
+      "EngineVersion": "8.0.35"
     }
   ]
 }

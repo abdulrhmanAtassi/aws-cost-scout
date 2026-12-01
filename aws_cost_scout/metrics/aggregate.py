@@ -50,6 +50,8 @@ def summarize(series: MetricSeries, floor: float | None = None) -> MetricAggrega
     if n == 0:
         return agg                               # empty: all stats stay None
 
+    agg.p1   = _percentile(values, 1)
+    agg.p5   = _percentile(values, 5)
     agg.p50  = _percentile(values, 50)
     agg.p95  = _percentile(values, 95)
     agg.p99  = _percentile(values, 99)

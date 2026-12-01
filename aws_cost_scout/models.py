@@ -53,6 +53,8 @@ class MetricAggregate:
     window_days: int
     coverage: float                    # observed points / expected points (0.0 – 1.0)
     count: int                         # number of points actually present
+    p1: float | None = None            # low percentiles: for gauges like FreeableMemory
+    p5: float | None = None
     p50: float | None = None
     p95: float | None = None
     p99: float | None = None

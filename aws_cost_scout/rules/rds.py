@@ -7,7 +7,7 @@ Each rule: rule(resource, agg, prices) -> None | InsufficientData | Finding
   - agg      : {"Metric:Statistic": MetricAggregate} for this resource
   - prices   : object with instance_monthly() / storage_monthly() and .basis
 
-Implemented: R1, R6, R7, R10.  Planned: R2–R5, R8, R9, R11, R12.
+Implemented: R1, R2, R6, R7, R8, R10.  Planned: R2–R5, R8, R9, R11, R12.
 """
 
 from __future__ import annotations
@@ -15,8 +15,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from aws_cost_scout.models import Resource, MetricAggregate, Finding, InsufficientData
+from aws_cost_scout.pricing.class_specs import (
+    spec, smaller, newer_equivalents, burstable_max_credits,
+)
 from aws_cost_scout.rules.common import (
-    missing_data, classify_env, is_ignored, observed_days, confidence_by_days,
+    DAYS_TOLERANCE, missing_data, classify_env, is_ignored, observed_days, confidence_by_days,
 )
 
 Agg = dict[str, MetricAggregate]
@@ -101,7 +104,7 @@ def r1_idle_instance(res: Resource, agg: Agg, prices) -> Finding | InsufficientD
     since = conn.days_since_nonzero
     if since is None:
         last_conn_text = f"none in the last {days:.0f} days"
-        idle_long = days >= R1_DELETE_AFTER_DAYS
+        idle_long = days >= R1_DELETE_AFTER_DAYS * DAYS_TOLERANCE
     else:
         last_conn_text = f"{since:.1f} days ago"
         idle_long = since >= R1_DELETE_AFTER_DAYS
@@ -368,10 +371,225 @@ def r10_stopped_instance(res: Resource, agg: Agg, prices) -> Finding | Insuffici
     )
 
 # ----------------------------------------------------------------------
+# R8 — Previous-generation or non-Graviton instance class  (doc section 7, R8)
+# ----------------------------------------------------------------------
+
+R8_LOW_SAVINGS = 10.0      # $/month below which the finding is LOW severity [Convention]
+
+
+def r8_newer_generation(res: Resource, agg: Agg, prices) -> Finding | InsufficientData | None:
+    """
+    A cheaper, newer-generation class of the same kind and size exists
+    (e.g. db.m5.large -> db.m6g.large). Configuration + pricing only.
+    Needs a PriceList; with the static price table the rule is skipped.
+    """
+    c = res.config
+    if not hasattr(prices, "hardware"):
+        return None                          # StaticPrices: no class catalogue
+    if res.status != "available" or is_ignored(res):
+        return None
+
+    conn = agg.get(CONN)
+    if conn and conn.has_data and conn.max == 0:
+        return None                          # idle: R1 / R6 recommend deleting it instead
+
+    cls, engine = c.get("instance_class"), c.get("engine")
+    multi, lic = bool(c.get("multi_az")), c.get("license_model")
+
+    cur = spec(cls, prices, engine)
+    if cur is None:
+        return InsufficientData("R8", res.arn, res.id, f"{cls} not found in the Price List for {engine}")
+    cur_price = prices.instance_monthly(cls, engine, multi, lic)
+    if cur_price is None:
+        return InsufficientData("R8", res.arn, res.id, f"no price for {cls} / {engine}")
+
+    priced = [(prices.instance_monthly(x, engine, multi, lic), x) for x in newer_equivalents(cls, prices, engine)]
+    priced = [(p_, x) for p_, x in priced if p_ is not None and p_ < cur_price]
+    if not priced:
+        return None
+    new_price, target = min(priced)
+    tgt = spec(target, prices, engine)
+    savings = round(cur_price - new_price, 2)
+    to_graviton = tgt.graviton and not cur.graviton
+
+    return Finding(
+        rule_id="R8",
+        arn=res.arn,
+        resource_id=res.id,
+        title="Cheaper newer-generation class" + (" (Graviton)" if to_graviton else ""),
+        severity="MEDIUM" if savings >= R8_LOW_SAVINGS else "LOW",
+        confidence="MEDIUM",                 # engine-version support not checked yet
+        evidence={
+            "Current class":  (f"{cls} ({cur.vcpu} vCPU, {cur.memory_gib:g} GiB)", "—"),
+            "Target class":   (f"{target} ({tgt.vcpu} vCPU, {tgt.memory_gib:g} GiB)", "same size, newer gen"),
+            "Current price":  (f"${cur_price:.2f}/month", "—"),
+            "Target price":   (f"${new_price:.2f}/month", "< current"),
+            "Graviton (ARM)": (f"{cur.graviton} -> {tgt.graviton}", "—"),
+            "Multi-AZ":       (multi, "—"),
+        },
+        window_days=0,
+        provenance="[AWS] Compute Optimizer recommends newer-generation classes; Graviton offers better "
+                   "price-performance; [Convention] fire when a same-size newer class is cheaper",
+        action=(f"Modify the instance class to {target} (reboot; use the maintenance window). "
+                "If R2 also fires, apply R2's smaller target instead, so the change is done once."),
+        savings_monthly=savings,
+        pricing_basis=prices.basis,
+        constraints=[
+            f"Check that {engine} {c.get('engine_version') or '(this version)'} supports {target} "
+            "(rds:DescribeOrderableDBInstanceOptions) before changing",
+            *(["Graviton is ARM: test the application on the new class first"] if to_graviton else []),
+            "Reserved instances bought for the current class do not cover the new family",
+        ],
+    )
+
+
+# ----------------------------------------------------------------------
+# R2 — Over-provisioned DB instance  (doc section 7, R2)
+# ----------------------------------------------------------------------
+
+R2_MIN_DAYS, R2_DEFAULT_DAYS, R2_HIGH_DAYS = 14, 28, 93
+R2_CPU_P99_MAX      = 40.0            # %  [AWS] Well-Architected: max CPU and memory < 40% over 4 weeks
+R2_MEM_USED_MAX     = 40.0            # %  of RAM, same source
+R2_HEADROOM         = 80.0            # %  projected on the candidate class [Convention]
+R2_SWAP_MAX_BYTES   = 256 * 1024**2   # guard: sustained swap above this = memory pressure [Convention]
+R2_LATENCY_MAX_S    = 0.020           # guard: read/write latency p99 above 20 ms [Convention]
+R2_QUEUE_MAX        = 10.0            # guard: disk queue depth p99 [Convention]
+R2_CREDIT_MIN_SHARE = 0.10            # guard: db.t* credit balance below 10% of max [Convention]
+
+MEM_FREE  = "FreeableMemory:Minimum"
+SWAP      = "SwapUsage:Maximum"
+R_LAT     = "ReadLatency:Maximum"
+W_LAT     = "WriteLatency:Maximum"
+QUEUE     = "DiskQueueDepth:Maximum"
+CREDITS   = "CPUCreditBalance:Minimum"
+DBLOAD    = "DBLoad:Maximum"
+GiB       = 1024 ** 3
+
+
+def r2_overprovisioned(res: Resource, agg: Agg, prices) -> Finding | InsufficientData | None:
+    """
+    The instance class is larger than the workload needs.
+
+    Trigger: CPU p99 <= 40% AND memory used p99 <= 40% of RAM, AND a class one
+    size smaller (or its newer-generation equivalent) keeps projected CPU and
+    memory <= 80%. Guards (any one suppresses): swap pressure, high latency,
+    deep disk queue, low CPU credits, DBLoad above vCPU count.
+    Network / EBS bandwidth are not projected yet (not in the Price List data).
+    """
+    c = res.config
+    if not hasattr(prices, "hardware"):
+        return None                          # needs the class catalogue
+    if res.status != "available" or is_ignored(res):
+        return None
+
+    if (r := missing_data("R2", res, agg, [CPU, MEM_FREE], min_coverage=0.0)) is not None:
+        return r
+    cpu, mem = agg[CPU], agg[MEM_FREE]
+    days = min(observed_days(cpu), observed_days(mem))
+    conf = confidence_by_days(days, R2_MIN_DAYS, R2_DEFAULT_DAYS, R2_HIGH_DAYS)
+    if conf is None:
+        return InsufficientData("R2", res.arn, res.id, f"only {days:.1f} days of data (needs {R2_MIN_DAYS})")
+
+    conn = agg.get(CONN)
+    if conn and conn.has_data and conn.max == 0:
+        return None                          # idle: R1 / R6 own it (delete beats rightsize)
+
+    cls, engine = c.get("instance_class"), c.get("engine")
+    multi, lic = bool(c.get("multi_az")), c.get("license_model")
+    cur = spec(cls, prices, engine)
+    if cur is None or not cur.memory_gib:
+        return InsufficientData("R2", res.arn, res.id, f"{cls} not found in the Price List for {engine}")
+
+    # ---- usage on the current class ----
+    cpu_p99 = cpu.p99
+    mem_used_gib = max(0.0, cur.memory_gib - mem.p1 / GiB)      # worst 1% of free memory
+    mem_used_pct = 100 * mem_used_gib / cur.memory_gib
+    if not (cpu_p99 <= R2_CPU_P99_MAX and mem_used_pct <= R2_MEM_USED_MAX):
+        return None
+
+    # ---- guards (OR): any under-provisioned signal blocks downsizing ----
+    guards = []
+    if (sw := agg.get(SWAP)) and sw.has_data and sw.p95 > R2_SWAP_MAX_BYTES:
+        guards.append(f"swap p95 {sw.p95 / 1024**2:.0f} MiB")
+    for key, name in ((R_LAT, "read"), (W_LAT, "write")):
+        if (lat := agg.get(key)) and lat.has_data and lat.p99 > R2_LATENCY_MAX_S:
+            guards.append(f"{name} latency p99 {lat.p99 * 1000:.0f} ms")
+    if (q := agg.get(QUEUE)) and q.has_data and q.p99 > R2_QUEUE_MAX:
+        guards.append(f"disk queue p99 {q.p99:.1f}")
+    if cur.burstable and (cr := agg.get(CREDITS)) and cr.has_data:
+        cap = burstable_max_credits(cls)
+        if cap and cr.min < R2_CREDIT_MIN_SHARE * cap:
+            guards.append(f"CPU credits fell to {cr.min:.0f} of {cap}")
+    if (ld := agg.get(DBLOAD)) and ld.has_data and ld.p99 > cur.vcpu:
+        guards.append(f"DBLoad p99 {ld.p99:.1f} > {cur.vcpu} vCPU")
+    if guards:
+        return None                          # doc 12: no downsizing with any under-provisioned signal
+
+    # ---- candidates: one size smaller (conservative), plus its newer-gen equivalents ----
+    one_down = smaller(cls, prices, 1, engine)
+    if one_down is None:
+        return None                          # already the smallest size of this family
+    cur_price = prices.instance_monthly(cls, engine, multi, lic)
+    if cur_price is None:
+        return InsufficientData("R2", res.arn, res.id, f"no price for {cls} / {engine}")
+
+    options = []
+    for cand in [one_down] + newer_equivalents(one_down, prices, engine):
+        cs = spec(cand, prices, engine)
+        price = prices.instance_monthly(cand, engine, multi, lic)
+        if cs is None or price is None or not cs.memory_gib or price >= cur_price:
+            continue
+        cpu_c = cpu_p99 * cur.vcpu / cs.vcpu
+        mem_c = 100 * mem_used_gib / cs.memory_gib
+        if cpu_c <= R2_HEADROOM and mem_c <= R2_HEADROOM:
+            options.append((price, cand, cs, cpu_c, mem_c))
+    if not options:
+        return None
+    price, target, tgt, cpu_c, mem_c = min(options, key=lambda o: o[0])
+    savings = round(cur_price - price, 2)
+
+    return Finding(
+        rule_id="R2",
+        arn=res.arn,
+        resource_id=res.id,
+        title="Over-provisioned DB instance",
+        severity="MEDIUM",
+        confidence=conf,
+        evidence={
+            "Current class":         (f"{cls} ({cur.vcpu} vCPU, {cur.memory_gib:g} GiB)", "—"),
+            "CPU p99 (%)":           (round(cpu_p99, 1), f"<= {R2_CPU_P99_MAX:g}"),
+            "Memory used p99":       (f"{mem_used_gib:.2f} GiB ({mem_used_pct:.0f}%)", f"<= {R2_MEM_USED_MAX:g}% of RAM"),
+            "Target class":          (f"{target} ({tgt.vcpu} vCPU, {tgt.memory_gib:g} GiB)", "one size smaller"),
+            "Projected CPU on target": (f"{cpu_c:.0f}%", f"<= {R2_HEADROOM:g}%"),
+            "Projected memory on target": (f"{mem_c:.0f}%", f"<= {R2_HEADROOM:g}%"),
+            "Guards":                ("none (swap, latency, queue, credits, DBLoad)", "none"),
+            "Days of data":          (round(days, 1), f">= {R2_MIN_DAYS} (MEDIUM >= {R2_DEFAULT_DAYS}, HIGH >= {R2_HIGH_DAYS})"),
+            "Price":                 (f"${cur_price:.2f} -> ${price:.2f}/month", "—"),
+        },
+        window_days=round(days),
+        provenance="[AWS] Well-Architected COST06-BP03 (max CPU and memory < 40% over 4 weeks), "
+                   "Compute Optimizer method (5-min maxima); [Convention] 80% headroom on the target",
+        action=(f"Modify the instance class to {target} during the maintenance window (reboot), "
+                "one size step at a time, then re-check after 14 days."
+                + ("" if c.get("performance_insights") else
+                   " Enable Performance Insights (free 7-day tier) first for better memory signals.")),
+        savings_monthly=savings,
+        pricing_basis=prices.basis,
+        constraints=[
+            "Network and EBS bandwidth of the target are not checked yet",
+            "Usage trend and recent configuration changes (CloudTrail) are not checked yet",
+            "Reserved instances for the current class may cover it until they expire",
+            *(["Graviton is ARM: test the application on the new class first"] if tgt.graviton and not cur.graviton else []),
+        ],
+    )
+
+
+# ----------------------------------------------------------------------
 # registry
 # ----------------------------------------------------------------------
 
-RDS_RULES = [r1_idle_instance, r6_idle_replica, r7_multi_az_nonprod, r10_stopped_instance]
+RDS_RULES = [r1_idle_instance, r2_overprovisioned, r6_idle_replica,
+             r7_multi_az_nonprod, r8_newer_generation, r10_stopped_instance]
 
 
 def evaluate(res: Resource, agg: Agg, prices) -> list[Finding | InsufficientData]:

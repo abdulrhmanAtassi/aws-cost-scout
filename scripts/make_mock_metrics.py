@@ -61,7 +61,7 @@ def value(metric: str, stat: str, scenario: str, hour: float, rnd: random.Random
             "DatabaseConnections": round(2 + 8 * day + j(0, 2)),
             "CPUUtilization": 5 + 10 * day + j(0, 3),
             "ReadIOPS": 5 + 30 * day + j(0, 5), "WriteIOPS": 3 + 15 * day + j(0, 3),
-            "FreeableMemory": (2.8 - 0.4 * day) * GiB,
+            "FreeableMemory": (3.3 - 0.3 * day) * GiB,
             "SwapUsage": 0,
             "FreeStorageSpace": 80 * GiB,
             "ReadThroughput": (50 + 300 * day) * 1024, "WriteThroughput": (30 + 150 * day) * 1024,

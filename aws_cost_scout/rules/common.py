@@ -81,15 +81,21 @@ def observed_days(a: MetricAggregate) -> float:
     return a.coverage * a.window_days
 
 
+DAYS_TOLERANCE = 0.95   # doc 4.3: >= 95% coverage counts as a full window
+
+
 def confidence_by_days(days: float, minimum: int, default: int, high: int) -> str | None:
     """
     Per-rule confidence from the doc's 'minimum / default / high' periods.
+    A period counts as reached at 95% of its length (doc 4.3), so a 30-day
+    window with 99% coverage (29.7 days) still reaches HIGH.
     None = below the minimum (caller returns InsufficientData).
     """
-    if days >= high:
+    t = DAYS_TOLERANCE
+    if days >= high * t:
         return "HIGH"
-    if days >= default:
+    if days >= default * t:
         return "MEDIUM"
-    if days >= minimum:
+    if days >= minimum * t:
         return "LOW"
     return None
