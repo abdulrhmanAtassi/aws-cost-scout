@@ -1,447 +1,255 @@
 """
 cli.py
 ------
-Entry-point for the aws-cost-scout command-line interface.
+Command-line interface for aws-cost-scout.
 
-Commands
---------
-  analyze  — full collect → analyse → report pipeline
-  summary  — one-panel quick overview
-  version  — print installed version
+    aws-cost-scout scan --mock                         # mock data, no AWS needed
+    aws-cost-scout scan --profile gp --region us-east-1
+    aws-cost-scout scan --mock --details               # evidence for every finding
+    aws-cost-scout scan --mock --output report.json    # also save the JSON report
+    aws-cost-scout scan --mock --json                  # JSON only, to stdout
+    aws-cost-scout rules                               # list the implemented rules
+    aws-cost-scout version
 
-Output routing
---------------
-  normal mode   → rich tables/panels  → stdout
-  --json mode   → clean JSON only     → stdout
-  --verbose     → step-by-step trace  → stderr  (safe with --json)
+Pipeline (engine/runner.py): collect -> fetch -> aggregate -> rules -> de-duplicate.
+Terminal output and the JSON file are built from the same report dict.
 """
+
+from __future__ import annotations
 
 import json
 import sys
-from contextlib import nullcontext
-from datetime import datetime, timezone
 
 import click
 from rich import box
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
-from rich.text import Text
 
 from aws_cost_scout import __version__
-from aws_cost_scout.utils.config import Config
 
-console     = Console()             # stdout — all report output
-err_console = Console(stderr=True)  # stderr — errors only
+console = Console()
+err = Console(stderr=True)
 
-_SEVERITY_COLOR = {"HIGH": "bold red", "MEDIUM": "yellow", "LOW": "dim green"}
-_SEVERITY_ICON  = {"HIGH": "🔴", "MEDIUM": "🟡", "LOW": "🟢"}
+SEV_STYLE = {"HIGH": "bold red", "MEDIUM": "yellow", "LOW": "green"}
 
-
-# ---------------------------------------------------------------------------
-# Root group
-# ---------------------------------------------------------------------------
 
 @click.group()
 @click.version_option(version=__version__, prog_name="aws-cost-scout")
-@click.pass_context
-def cli(ctx: click.Context) -> None:
-    """AWS Cost Scout — AI-Enhanced AWS Cost Optimization Platform.
-
-    Detects idle and over-provisioned AWS database resources by analysing
-    7-day CloudWatch utilisation metrics, then estimates potential monthly
-    cost savings and recommends concrete actions.
+def cli() -> None:
+    """aws-cost-scout: find cost waste in AWS managed databases.
 
     \b
     Quick start:
-      aws-cost-scout analyze --mock            demo without credentials
-      aws-cost-scout analyze --no-mock         live scan against real AWS
-      aws-cost-scout analyze --verbose         layer-by-layer trace
-      aws-cost-scout analyze --json            machine-readable output
-      aws-cost-scout summary --mock            one-panel savings overview
+      aws-cost-scout scan --mock                  run on mock data (no AWS)
+      aws-cost-scout scan --profile gp            scan your AWS account
+      aws-cost-scout scan --mock --details        show the evidence per finding
+      aws-cost-scout scan --mock -o report.json   save the full JSON report
     """
-    ctx.ensure_object(dict)
 
 
 # ---------------------------------------------------------------------------
-# analyze
+# scan
 # ---------------------------------------------------------------------------
 
 @cli.command()
-@click.option(
-    "--region",
-    envvar="AWS_REGION",
-    default=None,
-    show_default="AWS_REGION env var or us-east-1",
-    help="AWS region to scan (e.g. us-east-1, eu-west-1).",
-)
-@click.option(
-    "--profile",
-    envvar="AWS_PROFILE",
-    default=None,
-    help="AWS named profile to use for authentication.",
-)
-@click.option(
-    "--mock/--no-mock",
-    default=True,
-    show_default=True,
-    help="Use mock data instead of real AWS APIs.  Safe without credentials.",
-)
-@click.option(
-    "--verbose/--no-verbose",
-    default=False,
-    help="Show a layer-by-layer trace of collection, analysis, and recommendations.",
-)
-@click.option(
-    "--json", "output_json",
-    is_flag=True,
-    default=False,
-    help="Output results as machine-readable JSON instead of the terminal report.",
-)
-@click.pass_context
-def analyze(
-    ctx: click.Context,
-    region: str | None,
-    profile: str | None,
-    mock: bool,
-    verbose: bool,
-    output_json: bool,
-) -> None:
-    """Collect, analyse, and report on AWS database cost inefficiencies.
+@click.option("--service", "services", multiple=True, default=["rds"], show_default=True,
+              help="Service to scan (repeatable). Implemented: rds.")
+@click.option("--region", envvar="AWS_REGION", default="us-east-1", show_default=True,
+              help="AWS region to scan.")
+@click.option("--profile", envvar="AWS_PROFILE", default=None,
+              help="AWS named profile (from ~/.aws/credentials).")
+@click.option("--mock", is_flag=True, help="Use tests/mock_data instead of calling AWS.")
+@click.option("--details", is_flag=True, help="Print evidence, action and constraints for every finding.")
+@click.option("--alternatives/--no-alternatives", default=True, show_default=True,
+              help="Show findings that were not counted after de-duplication.")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default=None,
+              help="Write the full JSON report to this file.")
+@click.option("--json", "as_json", is_flag=True, help="Print only the JSON report to stdout.")
+def scan(services, region, profile, mock, details, alternatives, output, as_json) -> None:
+    """Scan databases, apply the rule catalog and estimate savings."""
+    from aws_cost_scout.engine.runner import run, SERVICES
+    from aws_cost_scout.report.json_out import build_report, write_json
 
-    \b
-    Runs a three-stage pipeline:
-      1. Data Collection  — RDS instances, DynamoDB tables, CloudWatch metrics
-      2. Analysis Engine  — idle detection and over-provisioning checks
-      3. Recommendations  — findings ranked by severity with savings estimates
-    """
-    region  = region or Config.AWS_REGION or "us-east-1"
-    scan_ts = datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    vlog = None
-    if verbose:
-        from aws_cost_scout.verbose_log import VerboseLogger
-        vlog = VerboseLogger()
-
-    _sc      = Console(stderr=True)
-    spin_ctx = (
-        nullcontext()
-        if verbose
-        else _sc.status("[bold cyan]Initialising…[/bold cyan]", spinner="dots")
-    )
-
-    with spin_ctx as spin:
-
-        def _tick(msg: str) -> None:
-            if spin is not None:
-                spin.update(msg)
-
-        # ── Step 1 : AWS session ─────────────────────────────────────
-        session = None
-        if not mock:
-            _tick("[cyan]Connecting to AWS…[/cyan]")
-            try:
-                from aws_cost_scout.utils.aws_auth import get_session
-                session = get_session(profile=profile, region=region)
-            except (EnvironmentError, RuntimeError) as exc:
-                err_console.print(
-                    f"\n[bold red][!] AWS connection failed:[/bold red] {exc}"
-                )
-                sys.exit(1)
-
-        # ── Step 2 : collect databases ───────────────────────────────
-        if verbose:
-            vlog.section_header(1, "Data Collection")
-            vlog.layer1_db_status(mock)
-        else:
-            _tick("[cyan]Collecting database resources…[/cyan]")
-
-        try:
-            from aws_cost_scout.collectors.databases import DatabaseCollector
-            db_data = DatabaseCollector(session=session, use_mock=mock).collect()
-        except Exception as exc:
-            err_console.print(
-                f"\n[bold red][!] Failed to collect database resources:[/bold red] {exc}"
-            )
-            sys.exit(1)
-
-        if verbose:
-            vlog.layer1_rds_table(db_data)
-
-        rds_ids    = [i["id"] for i in db_data.get("rds", [])]
-        dynamo_ids = [t["id"] for t in db_data.get("dynamodb", [])]
-        all_ids    = rds_ids + dynamo_ids
-
-        # ── Step 3 : fetch CloudWatch metrics ────────────────────────
-        if verbose:
-            vlog.layer1_cloudwatch_status()
-        else:
-            _tick("[cyan]Fetching CloudWatch metrics…[/cyan]")
-
-        try:
-            from aws_cost_scout.collectors.cloudwatch import CloudWatchCollector
-            metrics = CloudWatchCollector(
-                session=session, use_mock=mock
-            ).collect(all_ids)
-        except Exception as exc:
-            err_console.print(
-                f"\n[bold red][!] Failed to fetch CloudWatch metrics:[/bold red] {exc}"
-            )
-            sys.exit(1)
-
-        if verbose:
-            vlog.layer1_cloudwatch_table(db_data, metrics)
-
-        # ── Step 4 : analysis ────────────────────────────────────────
-        if verbose:
-            vlog.section_header(2, "Analysis Engine")
-            vlog.layer2_resource_rules(db_data, metrics)
-            vlog.section_header(3, "Recommendations")
-        else:
-            _tick("[cyan]Analysing resources…[/cyan]")
-
-        try:
-            from aws_cost_scout.analyzers.recommendations import RecommendationEngine
-            report = RecommendationEngine().run(db_data, metrics)
-        except Exception as exc:
-            err_console.print(f"\n[bold red][!] Analysis failed:[/bold red] {exc}")
-            sys.exit(1)
-
-        if verbose:
-            vlog.layer3_merge_sort(report)
-        else:
-            _tick("[bold green]✓ Done[/bold green]")
-
-    # ── Output ───────────────────────────────────────────────────────
-    if output_json:
-        _emit_json(scan_ts, region, len(all_ids), report)
-    else:
-        _emit_rich(scan_ts, region, len(all_ids), report, mock)
-
-
-# ---------------------------------------------------------------------------
-# summary
-# ---------------------------------------------------------------------------
-
-@cli.command()
-@click.option(
-    "--region",
-    envvar="AWS_REGION",
-    default=None,
-    show_default="AWS_REGION env var or us-east-1",
-    help="AWS region to scan (e.g. us-east-1, eu-west-1).",
-)
-@click.option(
-    "--profile",
-    envvar="AWS_PROFILE",
-    default=None,
-    help="AWS named profile to use for authentication.",
-)
-@click.option(
-    "--mock/--no-mock",
-    default=True,
-    show_default=True,
-    help="Use mock data instead of real AWS APIs.  Safe without credentials.",
-)
-@click.pass_context
-def summary(
-    ctx: click.Context,
-    region: str | None,
-    profile: str | None,
-    mock: bool,
-) -> None:
-    """Print a quick savings overview without the full findings report.
-
-    Displays total resources scanned, number of findings by severity, and
-    potential monthly and yearly savings in a single compact panel.
-    """
-    region = region or Config.AWS_REGION or "us-east-1"
+    unknown = [s for s in services if s not in SERVICES]
+    if unknown:
+        _fail(f"Unknown service: {', '.join(unknown)}", f"Implemented services: {', '.join(SERVICES)}")
 
     session = None
     if not mock:
-        try:
-            from aws_cost_scout.utils.aws_auth import get_session
-            session = get_session(profile=profile, region=region)
-        except (EnvironmentError, RuntimeError) as exc:
-            err_console.print(f"[bold red][!] {exc}[/bold red]")
-            sys.exit(1)
+        session = _session(profile, region)
 
     try:
-        from aws_cost_scout.collectors.databases import DatabaseCollector
-        from aws_cost_scout.collectors.cloudwatch import CloudWatchCollector
-        from aws_cost_scout.analyzers.recommendations import RecommendationEngine
+        with err.status("[cyan]Scanning…[/cyan]", spinner="dots"):
+            result = run(session=session, use_mock=mock, region=region, services=list(services))
+    except Exception as exc:                     # turn AWS errors into readable messages
+        _aws_error(exc)
 
-        db_data = DatabaseCollector(session=session, use_mock=mock).collect()
-        all_ids = (
-            [i["id"] for i in db_data["rds"]]
-            + [t["id"] for t in db_data["dynamodb"]]
-        )
-        metrics = CloudWatchCollector(session=session, use_mock=mock).collect(all_ids)
-        report  = RecommendationEngine().run(db_data, metrics)
-    except Exception as exc:
-        err_console.print(f"[bold red][!] {exc}[/bold red]")
-        sys.exit(1)
+    report = build_report(result, region=region, services=list(services), mode="mock" if mock else "live")
+    if output:
+        path = write_json(report, output)
 
-    yearly = report.total_monthly_savings * 12
-    tbl = Table(box=box.SIMPLE, show_header=False, padding=(0, 3))
-    tbl.add_column(style="dim",        min_width=22)
-    tbl.add_column(style="bold white", min_width=14)
+    if as_json:
+        click.echo(json.dumps(report, indent=2, default=str))
+        return
 
-    tbl.add_row("Resources scanned", str(len(all_ids)))
-    tbl.add_row("Findings",          str(len(report.findings)))
-    tbl.add_row("  HIGH severity",   f"[bold red]{report.count_high}[/bold red]")
-    tbl.add_row("  MEDIUM severity", f"[yellow]{report.count_medium}[/yellow]")
-    tbl.add_row("Monthly savings",   f"[bold green]${report.total_monthly_savings:.2f}[/bold green]")
-    tbl.add_row("Yearly savings",    f"[bold green]${yearly:.2f}[/bold green]")
-
-    console.print(Panel(
-        tbl,
-        title="[bold cyan]⚡ AWS Cost Scout — Quick Summary[/bold cyan]",
-        border_style="cyan",
-        padding=(1, 2),
-    ))
+    _print_report(report, details=details, alternatives=alternatives)
+    if output:
+        console.print(f"\n[dim]Full report written to[/dim] [bold]{path}[/bold]")
 
 
 # ---------------------------------------------------------------------------
-# version
+# rules
 # ---------------------------------------------------------------------------
 
 @cli.command()
+@click.option("--service", default="rds", show_default=True, help="Service whose rules to list.")
+def rules(service) -> None:
+    """List the rule catalog and which rules are implemented."""
+    from aws_cost_scout.rules.rds import RULE_CATALOG
+    catalogs = {"rds": RULE_CATALOG}
+    if service not in catalogs:
+        _fail(f"No rule catalog for {service!r} yet.", f"Available: {', '.join(catalogs)}")
+    cat = catalogs[service]
+
+    t = Table(title=f"{service.upper()} rule catalog (Data Foundations doc)", box=box.SIMPLE_HEAVY,
+              show_lines=True, expand=True)
+    t.add_column("Rule", style="bold", no_wrap=True)
+    t.add_column("Name", ratio=2)
+    t.add_column("Checks", ratio=5)
+    t.add_column("Window (days)", ratio=2)
+    t.add_column("Action", ratio=3)
+    t.add_column("Basis", ratio=2)
+    t.add_column("Status", ratio=2)
+    for r in cat:
+        status = "[green]implemented[/green]" if r["implemented"] else f"[dim]not started\nneeds {r.get('needs', '')}[/dim]"
+        t.add_row(r["id"], r["name"], r["checks"], r["window"], r["action"], r["basis"], status)
+    console.print(t)
+    done = sum(r["implemented"] for r in cat)
+    console.print(f"[bold]{done} of {len(cat)}[/bold] rules implemented. "
+                  "[dim]Window = minimum / default / high-confidence lookback.[/dim]")
+
+
+@cli.command()
 def version() -> None:
-    """Print the installed version and exit."""
-    console.print(Text.assemble(
-        ("aws-cost-scout ", "bold cyan"),
-        (f"v{__version__}", "cyan"),
-    ))
+    """Print the installed version."""
+    console.print(f"aws-cost-scout {__version__}")
 
 
 # ---------------------------------------------------------------------------
-# Output helpers
+# output
 # ---------------------------------------------------------------------------
 
-def _emit_json(
-    scan_ts: str,
-    region: str,
-    total_resources: int,
-    report,
-) -> None:
-    payload = {
-        "scan_timestamp": scan_ts,
-        "region":         region,
-        "summary": {
-            "total_resources":       total_resources,
-            "total_findings":        len(report.findings),
-            "count_idle":            report.count_idle,
-            "count_overprovisioned": report.count_overprovisioned,
-            "count_high":            report.count_high,
-            "count_medium":          report.count_medium,
-            "total_monthly_savings": round(report.total_monthly_savings, 2),
-            "total_yearly_savings":  round(report.total_monthly_savings * 12, 2),
-        },
-        "findings": [f.to_dict() for f in report.findings],
-    }
-    print(json.dumps(payload, indent=2))
+def _print_report(rep: dict, details: bool, alternatives: bool) -> None:
+    s = rep["summary"]
+    console.print(f"\n[bold]aws-cost-scout[/bold] · {', '.join(rep['services'])} · {rep['region']} · "
+                  f"{rep['mode']} · {s['resources_scanned']} resources, {s['metric_series']} metric series\n")
+
+    t = Table(box=box.SIMPLE_HEAVY, show_lines=False)
+    t.add_column("Resource", style="bold")
+    t.add_column("Rule")
+    t.add_column("Recommendation")
+    t.add_column("Severity")
+    t.add_column("Conf.")
+    t.add_column("Savings / month", justify="right")
+    perf_rows, alt_rows = [], []
+    for r in rep["resources"]:
+        for f in r["recommendations"]:
+            t.add_row(r["id"], f["rule_id"], f["title"], _sev(f["severity"]), f["confidence"],
+                      f"${f['estimated_monthly_savings']:,.2f}")
+        perf_rows += [(r["id"], f) for f in r["performance_findings"]]
+        alt_rows += [(r["id"], f) for f in r["alternatives"]]
+    for rid, f in perf_rows:
+        t.add_row(rid, f["rule_id"], f["title"], _sev(f["severity"]), f["confidence"], "[cyan]performance[/cyan]")
+    if t.row_count:
+        console.print(t)
+    else:
+        console.print("[green]No waste found.[/green]")
+
+    if alternatives and alt_rows:
+        a = Table(title="Alternatives (not counted)", box=box.MINIMAL, title_style="dim", style="dim")
+        a.add_column("Resource"); a.add_column("Rule"); a.add_column("Recommendation")
+        a.add_column("Savings / month", justify="right"); a.add_column("Why not counted")
+        for rid, f in alt_rows:
+            a.add_row(rid, f["rule_id"], f["title"], f"${f['estimated_monthly_savings']:,.2f}", f["not_counted_because"])
+        console.print(a)
+
+    not_eval = [(r["id"], x) for r in rep["resources"] for x in r["not_evaluated"]]
+    if not_eval:
+        console.print(f"[dim]Not evaluated ({len(not_eval)}): "
+                      + "; ".join(f"{rid} {x['rule_id']}: {x['reason']}" for rid, x in not_eval[:5])
+                      + (" …" if len(not_eval) > 5 else "") + "[/dim]")
+
+    if details:
+        for r in rep["resources"]:
+            for f in r["recommendations"] + r["performance_findings"]:
+                _print_finding(r["id"], f)
+
+    console.print(Panel.fit(
+        f"[bold green]${s['estimated_monthly_savings']:,.2f}/month[/bold green]  "
+        f"(${s['estimated_yearly_savings']:,.2f}/year) after de-duplication\n"
+        f"[dim]{s['kept']} recommendations · {s['alternatives']} alternatives · "
+        f"{s['performance']} performance · {s['not_evaluated']} not evaluated\n"
+        f"Sum of all findings before de-duplication: ${s['sum_of_all_findings_monthly']:,.2f}/month\n"
+        f"{rep['pricing_basis']}[/dim]",
+        title="Estimated savings", border_style="green"))
 
 
-def _emit_rich(
-    scan_ts: str,
-    region: str,
-    total_resources: int,
-    report,
-    mock: bool,
-) -> None:
-    yearly = report.total_monthly_savings * 12
+def _print_finding(rid: str, f: dict) -> None:
+    t = Table(box=box.MINIMAL, show_header=True, header_style="dim")
+    t.add_column("Signal"); t.add_column("Observed"); t.add_column("Limit", style="dim")
+    for e in f["evidence"]:
+        t.add_row(str(e["signal"]), str(e["observed"]), str(e["limit"]))
+    sav = (f"${f['estimated_monthly_savings']:,.2f}/month" if f["estimated_monthly_savings"] is not None
+           else "no saving (performance fix)")
+    body = Table.grid(padding=(0, 1))
+    body.add_row(t)
+    body.add_row(f"[bold]Action:[/bold] {f['action']}")
+    body.add_row(f"[bold]Savings:[/bold] {sav}")
+    for c in f["constraints"]:
+        body.add_row(f"[yellow]⚠[/yellow] {c}")
+    console.print(Panel(body, title=f"{f['rule_id']} · {f['title']} · {rid}",
+                        subtitle=f"severity {f['severity']} · confidence {f['confidence']} · {f['lookback_days']} d",
+                        border_style=SEV_STYLE.get(f["severity"], "white")))
 
-    # Header
-    console.print()
-    console.print(Panel(
-        Text.assemble(
-            ("⚡  AWS Cost Scout", "bold cyan"),
-            (f"   v{__version__}\n\n", "dim cyan"),
-            ("  Region      ", "dim"), (region, "bold white"), ("\n", ""),
-            ("  Scanned at  ", "dim"), (scan_ts, "bold white"), ("\n", ""),
-            ("  Mode        ", "dim"),
-            ("mock (no AWS credentials used)" if mock else "live", "bold white"),
-        ),
-        title="[bold cyan]Cost Analysis Report[/bold cyan]",
-        border_style="cyan",
-        padding=(1, 4),
-    ))
 
-    # Summary panel
-    summary_tbl = Table(box=box.SIMPLE, show_header=False, padding=(0, 3))
-    summary_tbl.add_column(style="dim",        min_width=22)
-    summary_tbl.add_column(style="bold white", min_width=14)
+def _sev(s: str) -> str:
+    return f"[{SEV_STYLE.get(s, 'white')}]{s}[/]"
 
-    summary_tbl.add_row("Resources scanned",  str(total_resources))
-    summary_tbl.add_row("Total findings",      str(len(report.findings)))
-    summary_tbl.add_row("  HIGH severity",     f"[bold red]{report.count_high}[/bold red]")
-    summary_tbl.add_row("  MEDIUM severity",   f"[yellow]{report.count_medium}[/yellow]")
-    summary_tbl.add_row("Idle resources",      str(report.count_idle))
-    summary_tbl.add_row("Over-provisioned",    str(report.count_overprovisioned))
-    summary_tbl.add_row("Monthly savings",     f"[bold green]${report.total_monthly_savings:.2f}[/bold green]")
-    summary_tbl.add_row("Yearly savings",      f"[bold green]${yearly:.2f}[/bold green]")
 
-    console.print(Panel(
-        summary_tbl,
-        title="[bold]Summary[/bold]",
-        border_style="blue",
-        padding=(1, 2),
-    ))
+# ---------------------------------------------------------------------------
+# errors
+# ---------------------------------------------------------------------------
 
-    # No-findings path
-    if not report.findings:
-        console.print(Panel(
-            Text.assemble(
-                ("\n  ✓  ", "bold green"),
-                ("No issues found!\n\n", "bold white"),
-                ("  All scanned resources appear correctly sized and active.\n", "dim"),
-            ),
-            border_style="green",
-            padding=(0, 2),
-        ))
-        return
+def _session(profile, region):
+    try:
+        from aws_cost_scout.utils.aws_auth import get_session
+        return get_session(profile=profile, region=region)
+    except (EnvironmentError, RuntimeError) as exc:
+        _fail(f"Could not start an AWS session: {exc}",
+              "Run `aws configure`, pass --profile, or use --mock to try without AWS.")
 
-    # Findings table
-    findings_tbl = Table(
-        box=box.ROUNDED,
-        show_lines=True,
-        title="[bold white]Cost Optimisation Findings[/bold white]",
-        padding=(0, 1),
-        header_style="bold white on grey23",
-    )
-    findings_tbl.add_column("Resource ID",        style="cyan",       min_width=24)
-    findings_tbl.add_column("Type",               style="white",      width=10)
-    findings_tbl.add_column("Issue",              style="white",      width=18)
-    findings_tbl.add_column("Severity",                               width=10)
-    findings_tbl.add_column("Saves / mo",         style="bold green", width=12, justify="right")
-    findings_tbl.add_column("Recommended Action",                     min_width=44)
 
-    for f in report.findings:
-        sev_style = _SEVERITY_COLOR.get(f.severity, "white")
-        sev_icon  = _SEVERITY_ICON.get(f.severity, "")
-        findings_tbl.add_row(
-            f.resource_id,
-            f.resource_type.upper(),
-            f.issue_type,
-            f"{sev_icon} [{sev_style}]{f.severity}[/{sev_style}]",
-            f"${f.monthly_savings:.2f}",
-            f.recommended_action,
-        )
+def _aws_error(exc: Exception) -> None:
+    code = getattr(getattr(exc, "response", None), "get", lambda *_: None)("Error") or {}
+    code = code.get("Code") if isinstance(code, dict) else None
+    if code in ("AccessDenied", "AccessDeniedException", "UnauthorizedOperation"):
+        _fail(f"Access denied: {exc}",
+              "The IAM user/role needs rds:DescribeDBInstances, cloudwatch:GetMetricData "
+              "and pricing:GetProducts.")
+    if code in ("ExpiredToken", "ExpiredTokenException", "RequestExpired"):
+        _fail("AWS credentials have expired.", "Refresh them (e.g. `aws sso login`) and run again.")
+    if isinstance(exc, FileNotFoundError):
+        _fail(str(exc), "Mock data missing: run `python scripts/make_mock_metrics.py`.")
+    raise exc
 
-    console.print(findings_tbl)
 
-    # Footer
-    console.print(Panel(
-        Text.assemble(
-            ("  Total potential savings:  ", "dim"),
-            (f"${report.total_monthly_savings:.2f}", "bold green"),
-            (" / month   ·   ", "dim"),
-            (f"${yearly:.2f}", "bold green"),
-            (" / year", "dim"),
-        ),
-        title="[bold green]💰 Savings Estimate[/bold green]",
-        border_style="green",
-        padding=(0, 2),
-    ))
-    console.print()
+def _fail(msg: str, hint: str = "") -> None:
+    err.print(f"[bold red]Error:[/bold red] {msg}")
+    if hint:
+        err.print(f"[dim]Fix:[/dim] {hint}")
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    cli()

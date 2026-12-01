@@ -21,6 +21,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from aws_cost_scout.collectors.rds import RDSCollector
+from aws_cost_scout.collectors.aurora import AuroraCollector
 from aws_cost_scout.metrics.fetch import _window_end
 
 OUT = Path(__file__).resolve().parents[1] / "tests" / "mock_data" / "metric_series.json"
@@ -137,6 +138,91 @@ def value(metric: str, stat: str, scenario: str, hour: float, rnd: random.Random
     return v
 
 
+# ----------------------------------------------------------------------
+# Aurora: one scenario per cluster and per member instance
+# ----------------------------------------------------------------------
+
+AURORA_SCENARIO = {
+    # clusters (storage, billed I/O, backup)
+    "aurora-prod-orders":   "c_normal",
+    "aurora-dev-idle":      "c_idle",       # -> A1 idle cluster
+    "aurora-sls-reporting": "c_low",
+    "aurora-io-heavy":      "c_io_heavy",   # -> A5 Standard -> I/O-Optimized
+    # member instances
+    "orders-writer":   "a_busy",
+    "orders-reader-1": "a_reader",
+    "orders-reader-2": "a_idle",            # -> A3 surplus reader
+    "dev-idle-writer": "a_idle",            # -> A1 (every member idle)
+    "reporting-sls-1": "a_sls_floor",       # -> A4 ACU floor too high / auto-pause unused
+    "ioheavy-writer":  "a_busy",
+}
+
+
+def aurora_value(metric, stat, scenario, hour, rnd):
+    day = (math.sin((hour - 8) / 24 * 2 * math.pi) + 1) / 2
+    j = lambda lo, hi: rnd.uniform(lo, hi)
+    night = hour < 7 or hour >= 19
+
+    if scenario.startswith("c_"):                       # cluster-level metrics
+        size, rd, wr = {"c_normal": (300, 40e3, 15e3), "c_idle": (20, 300, 200),
+                        "c_low": (50, 2e3, 1e3), "c_io_heavy": (500, 400e3, 150e3)}[scenario]
+        return {
+            "VolumeBytesUsed": size * GiB,
+            "VolumeReadIOPs":  rd * (0.4 + 0.6 * day) * j(0.9, 1.1),   # count per 5 minutes
+            "VolumeWriteIOPs": wr * (0.4 + 0.6 * day) * j(0.9, 1.1),
+            "TotalBackupStorageBilled": 0.0,
+            "BackupRetentionPeriodStorageUsed": size * 0.3 * GiB,
+            "SnapshotStorageUsed": 0.0,
+        }.get(metric)
+
+    # Serverless v2 (min 4 ACU, max 16): pinned at the floor at night, a little above it by day
+    acu = 4.0 if night else 4.0 + 2.0 * day * j(0.5, 1.0)
+    table = {
+        "a_busy":   {"DatabaseConnections": round(30 + 120 * day + j(0, 10)), "CPUUtilization": 30 + 40 * day + j(0, 5),
+                     "FreeableMemory": (14 - 5 * day) * GiB, "BufferCacheHitRatio": j(99.5, 99.9),
+                     "Queries": 200 + 1300 * day, "SelectThroughput": 150 + 900 * day},
+        "a_reader": {"DatabaseConnections": round(10 + 50 * day + j(0, 5)), "CPUUtilization": 15 + 25 * day + j(0, 4),
+                     "FreeableMemory": (18 - 4 * day) * GiB, "BufferCacheHitRatio": j(99.3, 99.8),
+                     "Queries": 80 + 600 * day, "SelectThroughput": 80 + 600 * day, "AuroraReplicaLag": j(10, 30)},
+        "a_idle":   {"DatabaseConnections": 0, "CPUUtilization": j(1, 3),
+                     "FreeableMemory": j(10, 11) * GiB, "BufferCacheHitRatio": j(99.9, 100),
+                     "Queries": j(0.1, 0.3), "SelectThroughput": 0.0, "AuroraReplicaLag": j(10, 25)},
+        "a_sls_floor": {"DatabaseConnections": 0 if night else round(1 + 4 * day),
+                        "CPUUtilization": j(1, 3) if night else 3 + 10 * day,
+                        "FreeableMemory": (acu * 2 - 1.2) * GiB, "BufferCacheHitRatio": j(99, 99.8),
+                        "Queries": 0.2 if night else 5 + 30 * day, "SelectThroughput": 0.0 if night else 3 + 20 * day,
+                        "ServerlessDatabaseCapacity": acu, "ACUUtilization": acu / 16 * 100},
+    }[scenario]
+    common = {"SwapUsage": 0.0, "NetworkThroughput": (0.2 + 8 * day) * 1024 ** 2,
+              "StorageNetworkThroughput": (0.1 + 5 * day) * 1024 ** 2,
+              "ReadIOPS": 2 + 50 * day, "WriteIOPS": 1 + 20 * day,
+              "ReadLatency": j(0.0005, 0.0015), "WriteLatency": j(0.001, 0.003)}
+    v = table.get(metric, common.get(metric))
+    if scenario == "a_idle" and metric in ("ReadIOPS", "WriteIOPS", "NetworkThroughput", "StorageNetworkThroughput"):
+        v = j(0, 0.5) if "IOPS" in metric else j(100, 300)
+    return v
+
+
+def aurora_series(rnd, end):
+    c = AuroraCollector(use_mock=True)
+    out = []
+    for res in c.collect():
+        scenario = AURORA_SCENARIO.get(res.id)
+        if scenario is None:
+            continue
+        for spec in c.metric_specs(res):
+            start = end - timedelta(days=spec.window_days)
+            pts, t = [], start
+            while t < end:
+                v = aurora_value(spec.metric, spec.statistic, scenario, t.hour + t.minute / 60, rnd)
+                if v is not None:
+                    pts.append([t.isoformat(), round(float(v), 4)])
+                t += timedelta(seconds=spec.period_s)
+            if pts:
+                out.append({"arn": res.arn, "metric": spec.metric, "statistic": spec.statistic, "points": pts})
+    return out
+
+
 def main():
     rnd = random.Random(42)                        # same output every run
     c = RDSCollector(use_mock=True)
@@ -162,6 +248,8 @@ def main():
             if pts:
                 series.append({"arn": res.arn, "metric": spec.metric,
                                "statistic": spec.statistic, "points": pts})
+
+    series += aurora_series(rnd, end)
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({"series": series}), encoding="utf-8")

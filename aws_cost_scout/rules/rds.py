@@ -245,6 +245,7 @@ def r6_idle_replica(res: Resource, agg: Agg, prices) -> Finding | InsufficientDa
 # ----------------------------------------------------------------------
 
 def r7_multi_az_nonprod(res: Resource, agg: Agg, prices) -> Finding | None:
+    """A Multi-AZ standby paid for on a dev / test / staging instance."""
     c = res.config
     if not c.get("multi_az") or is_ignored(res):
         return None
@@ -1003,3 +1004,54 @@ def evaluate(res: Resource, agg: Agg, prices) -> list[Finding | InsufficientData
         return []
     results = [rule(res, agg, prices) for rule in RDS_RULES]
     return [r for r in results if r is not None]
+
+
+# ----------------------------------------------------------------------
+# catalog: what `aws-cost-scout rules` prints (doc section 7, R1–R12)
+# ----------------------------------------------------------------------
+
+RULE_CATALOG = [
+    {"id": "R1",  "name": "Idle instance",
+     "checks": "No connections, CPU p99 < 5% and IOPS mean < 5",
+     "window": "7 / 14 / 30", "basis": "AWS + Conv.", "action": "Snapshot, then stop or delete"},
+    {"id": "R2",  "name": "Over-provisioned instance",
+     "checks": "CPU p99 and memory used <= 40%; one size smaller stays <= 80%; no pressure guards",
+     "window": "14 / 28 / 93", "basis": "AWS (WA) + Conv.", "action": "Move to a smaller (Graviton) class"},
+    {"id": "R3",  "name": "Burstable fit",
+     "checks": "db.t* out of CPU credits (upsize), or dev/test m/r class with CPU p99 < 20% (move to db.t*)",
+     "window": "14", "basis": "Conv.", "action": "Change class"},
+    {"id": "R4",  "name": "Over-allocated storage",
+     "checks": "Used < 20% and projected 12-month use < 50% of the allocation",
+     "window": "28 (+180 trend)", "basis": "Conv.", "action": "Blue/Green storage shrink or migrate"},
+    {"id": "R5",  "name": "Storage type / IOPS mismatch",
+     "checks": "io1/io2 that fits the gp3 baseline, unused gp3 extras, or gp2 where gp3 is cheaper",
+     "window": "28", "basis": "AWS-derived", "action": "Convert to gp3 / remove extras"},
+    {"id": "R6",  "name": "Idle read replica",
+     "checks": "Replica with no connections and no purpose=dr tag",
+     "window": "14 - 30", "basis": "Conv.", "action": "Delete the replica"},
+    {"id": "R7",  "name": "Multi-AZ on non-production",
+     "checks": "MultiAZ = true on an instance tagged dev / test / staging",
+     "window": "config", "basis": "Conv.", "action": "Convert to Single-AZ"},
+    {"id": "R8",  "name": "Newer-generation class",
+     "checks": "A same-size, newer-generation class (often Graviton) is cheaper",
+     "window": "config", "basis": "AWS + Conv.", "action": "Modify class"},
+    {"id": "R9",  "name": "Extended Support charges",
+     "checks": "Engine version past (or within 90 days of) end of standard support",
+     "window": "config + 30", "basis": "AWS", "action": "Major-version upgrade",
+     "needs": "pricing/engine_support.py"},
+    {"id": "R10", "name": "Stopped, still paying",
+     "checks": "Stopped (or stop/auto-restart loop) for >= 90% of 30 days, no connections",
+     "window": "30", "basis": "AWS + Conv.", "action": "Final snapshot, then delete"},
+    {"id": "R11", "name": "Backup / snapshot waste",
+     "checks": "Old manual snapshots, long retention on dev/test, backup above the free allowance",
+     "window": "config + 30", "basis": "AWS + Conv.", "action": "Delete snapshots, lower retention",
+     "needs": "collect_snapshots()"},
+    {"id": "R12", "name": "Commitments",
+     "checks": "Steady On-Demand usage with no open R1/R2/R8 finding and no coverage",
+     "window": "30 / 60", "basis": "AWS + FinOps", "action": "Reserved instance or Database Savings Plan",
+     "needs": "collect_reserved() + Cost Explorer"},
+]
+
+_IMPLEMENTED = {f.__name__.split("_")[0].upper() for f in RDS_RULES}
+for _r in RULE_CATALOG:
+    _r["implemented"] = _r["id"] in _IMPLEMENTED
