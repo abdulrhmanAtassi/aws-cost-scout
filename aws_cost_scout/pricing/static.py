@@ -18,6 +18,21 @@ _INSTANCE_HOURLY = {
     ("db.r5.large", "mysql"): 0.240,   ("db.r5.large", "postgres"): 0.250,
 }
 
+# Aurora instances (Standard storage config), USD per hour. I/O-Optimized instances cost ~30% more.
+_AURORA_HOURLY = {
+    ("db.r6g.large", "aurora-mysql"): 0.26,   ("db.r6g.large", "aurora-postgresql"): 0.26,
+    ("db.r6g.xlarge", "aurora-mysql"): 0.519, ("db.r6g.xlarge", "aurora-postgresql"): 0.519,
+    ("db.r6g.2xlarge", "aurora-mysql"): 1.038, ("db.r6g.2xlarge", "aurora-postgresql"): 1.038,
+    ("db.r5.large", "aurora-mysql"): 0.29,    ("db.r5.large", "aurora-postgresql"): 0.29,
+}
+# Aurora prices quoted in the Data Foundations doc (US East): Standard vs I/O-Optimized
+AURORA = {
+    "storage_gb_month": {"aurora": 0.10, "aurora-iopt1": 0.225},
+    "io_per_million":   0.20,                       # Standard only; I/O-Optimized has no I/O charge
+    "acu_hour":         {"aurora": 0.12, "aurora-iopt1": 0.156},
+    "iopt_instance_factor": 1.30,
+}
+
 # storage type -> USD per GB-month, Single-AZ. Multi-AZ = 2x.
 _STORAGE_GB_MONTH = {"gp2": 0.115, "gp3": 0.115, "io1": 0.125, "io2": 0.125, "standard": 0.10}
 
@@ -31,7 +46,13 @@ _GP3_THROUGHPUT_MIBPS_MONTH = 0.08   # USD per MiB/s-month above the gp3 baselin
 class StaticPrices:
     basis = "Approximate On-Demand list price, us-east-1 (static table, not Price List)"
 
-    def instance_monthly(self, instance_class: str, engine: str, multi_az: bool) -> float | None:
+    def instance_monthly(self, instance_class: str, engine: str, multi_az: bool,
+                         license_model: str | None = None, io_optimized: bool = False) -> float | None:
+        if (engine or "").startswith("aurora"):
+            h = _AURORA_HOURLY.get((instance_class, engine))
+            if h is None:
+                return None
+            return round(h * HOURS_PER_MONTH * (AURORA["iopt_instance_factor"] if io_optimized else 1), 2)
         hourly = _INSTANCE_HOURLY.get((instance_class, engine))
         if hourly is None:
             return None
@@ -49,3 +70,13 @@ class StaticPrices:
 
     def throughput_monthly(self, mibps: float, multi_az: bool) -> float | None:
         return round(_GP3_THROUGHPUT_MIBPS_MONTH * mibps * (2 if multi_az else 1), 2)
+
+    # ---- Aurora ----
+    def aurora_storage_monthly(self, gb: float, storage_type: str = "aurora") -> float | None:
+        return round(AURORA["storage_gb_month"].get(storage_type, 0.10) * gb, 2)
+
+    def aurora_io_monthly(self, million_requests: float) -> float:
+        return round(AURORA["io_per_million"] * million_requests, 2)
+
+    def acu_hourly(self, storage_type: str = "aurora") -> float:
+        return AURORA["acu_hour"].get(storage_type, 0.12)

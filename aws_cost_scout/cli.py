@@ -54,7 +54,7 @@ def cli() -> None:
 
 @cli.command()
 @click.option("--service", "services", multiple=True, default=["rds"], show_default=True,
-              help="Service to scan (repeatable). Implemented: rds.")
+              help="Service to scan (repeatable). Implemented: rds, aurora.")
 @click.option("--region", envvar="AWS_REGION", default="us-east-1", show_default=True,
               help="AWS region to scan.")
 @click.option("--profile", envvar="AWS_PROFILE", default=None,

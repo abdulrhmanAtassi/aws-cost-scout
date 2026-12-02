@@ -16,16 +16,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from aws_cost_scout.collectors.rds import RDSCollector
+from aws_cost_scout.collectors.aurora import AuroraCollector
 from aws_cost_scout.engine.dedupe import ResourceResult, dedupe_all
 from aws_cost_scout.metrics.aggregate import aggregate_all
 from aws_cost_scout.metrics.fetch import fetch
 from aws_cost_scout.pricing.price_list import PriceList, MOCK_FILE as PRICE_FIXTURE
 from aws_cost_scout.pricing.static import StaticPrices
 from aws_cost_scout.rules import rds as rds_rules
+from aws_cost_scout.rules import aurora as aurora_rules
 
-# service name -> (collector class, evaluate(resource, agg, prices) -> list)
+# service name -> (collector class, evaluate function, needs cluster context?)
+#   RDS rules look at one instance:        evaluate(resource, agg, prices)
+#   Aurora rules look at the whole cluster: evaluate(resource, agg, prices, ctx)
 SERVICES = {
-    "rds": (RDSCollector, rds_rules.evaluate),
+    "rds":    (RDSCollector, rds_rules.evaluate, False),
+    "aurora": (AuroraCollector, aurora_rules.evaluate, True),
 }
 
 
@@ -53,14 +58,21 @@ def run(session=None, use_mock: bool = False, region: str = "us-east-1",
     series_count = 0
 
     for name in services or list(SERVICES):
-        collector_cls, evaluate = SERVICES[name]
+        collector_cls, evaluate, needs_ctx = SERVICES[name]
         c = collector_cls(session=session, use_mock=use_mock, region=region)
         resources = c.collect()
         requests = [(r.arn, s) for r in resources for s in c.metric_specs(r)]
         series = fetch(requests, session=session, use_mock=use_mock)
         series_count += len(series)
         aggs = aggregate_all(series)
-        raw = {r.arn: evaluate(r, aggs.get(r.arn, {}), prices) for r in resources}
+        if needs_ctx:
+            ctx = {"by_arn": {r.arn: r for r in resources}, "aggs": aggs, "members": {}}
+            for r in resources:
+                if r.parent_arn:
+                    ctx["members"].setdefault(r.parent_arn, []).append(r)
+            raw = {r.arn: evaluate(r, aggs.get(r.arn, {}), prices, ctx) for r in resources}
+        else:
+            raw = {r.arn: evaluate(r, aggs.get(r.arn, {}), prices) for r in resources}
         all_results += dedupe_all(resources, raw)
 
     return RunResult(results=all_results, pricing_basis=prices.basis, series_count=series_count)

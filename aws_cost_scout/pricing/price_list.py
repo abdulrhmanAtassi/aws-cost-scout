@@ -106,14 +106,51 @@ class PriceList:
         return f"On-Demand list price ({src}), {self._d.get('region', self.region)}, retrieved {when}"
 
     def instance_hourly(self, instance_class: str, engine: str, multi_az: bool,
-                        license_model: str | None = None) -> float | None:
-        key = self._instance_key(instance_class, engine, multi_az, license_model)
-        return self._d["instances"].get(key) if key else None
+                        license_model: str | None = None, io_optimized: bool = False) -> float | None:
+        aurora = (engine or "").startswith("aurora")
+        key = self._instance_key(instance_class, engine, False if aurora else multi_az, license_model)
+        if key and io_optimized:
+            key += "|IOOpt"
+        h = self._d["instances"].get(key) if key else None
+        if h is None and aurora:
+            m = self._static().instance_monthly(instance_class, engine, False, io_optimized=io_optimized)
+            if m is not None:
+                self.used_static_fallback = True
+                h = m / HOURS_PER_MONTH
+        return h
 
     def instance_monthly(self, instance_class: str, engine: str, multi_az: bool,
-                         license_model: str | None = None) -> float | None:
-        h = self.instance_hourly(instance_class, engine, multi_az, license_model)
+                         license_model: str | None = None, io_optimized: bool = False) -> float | None:
+        h = self.instance_hourly(instance_class, engine, multi_az, license_model, io_optimized)
         return round(h * HOURS_PER_MONTH, 2) if h is not None else None
+
+    # ---- Aurora storage / I/O / ACU (fetched with the storage set; static fallback) ----
+    def aurora_storage_monthly(self, gb: float, storage_type: str = "aurora") -> float | None:
+        self._ensure_storage()
+        kind = "aurora-iopt1" if storage_type == "aurora-iopt1" else "aurora"
+        price = self._d.get("aurora", {}).get(kind)
+        if price is None:
+            self.used_static_fallback = True
+            return self._static().aurora_storage_monthly(gb, kind)
+        return round(price * gb, 2)
+
+    def aurora_io_monthly(self, million_requests: float) -> float:
+        price = self._d.get("aurora", {}).get("io_per_million")
+        if price is None:
+            self.used_static_fallback = True
+            return self._static().aurora_io_monthly(million_requests)
+        return round(price * million_requests, 2)
+
+    def acu_hourly(self, storage_type: str = "aurora") -> float:
+        price = self._d.get("aurora", {}).get("acu_iopt" if storage_type == "aurora-iopt1" else "acu")
+        if price is None:
+            self.used_static_fallback = True
+            return self._static().acu_hourly(storage_type)
+        return price
+
+    def _static(self):
+        from aws_cost_scout.pricing.static import StaticPrices
+        return StaticPrices()
 
     def storage_monthly(self, storage_type: str, gb: float, multi_az: bool,
                         engine: str | None = None) -> float | None:
@@ -243,11 +280,16 @@ class PriceList:
             usage = a.get("usagetype", "")
             if a.get("locationType", "AWS Region") != "AWS Region":
                 continue
-            if any(s in usage for s in _SKIP_USAGE):
+            iopt = "IOOptimized" in usage or "IO-Optimized" in usage
+            if any(s in usage for s in _SKIP_USAGE if s != "IOOptimized"):
                 continue
             deployment = a.get("deploymentOption")
-            if deployment not in ("Single-AZ", "Multi-AZ"):
+            if pl_engine.startswith("Aurora"):
+                deployment = "Single-AZ"         # Aurora bills per instance; HA comes from readers
+            elif iopt or deployment not in ("Single-AZ", "Multi-AZ"):
                 continue
+            if iopt:
+                deployment += "|IOOpt"
             price = _on_demand_usd(rec)
             cls = a.get("instanceType")
             if not price or not cls:
@@ -272,7 +314,16 @@ class PriceList:
             seen.add(usage)
             if a.get("locationType", "AWS Region") != "AWS Region":
                 continue
-            if "Aurora" in usage or any(s in usage for s in _SKIP_USAGE):
+            if "Aurora" in usage:
+                price = _on_demand_usd(rec)
+                au = self._d.setdefault("aurora", {})
+                if price and "Limitless" not in usage:
+                    if "IO-OptimizedStorageUsage" in usage or "IOOptimizedStorageUsage" in usage:
+                        au["aurora-iopt1"] = price
+                    elif usage.endswith("StorageUsage"):
+                        au["aurora"] = price
+                continue
+            if any(s in usage for s in _SKIP_USAGE):
                 continue
             stype = next((t for frag, t in STORAGE_USAGE if frag in usage), None)
             price = _on_demand_usd(rec)
@@ -283,6 +334,27 @@ class PriceList:
             old = self._d["storage"].get(key)
             self._d["storage"][key] = price if old is None else min(old, price)
         self._d["storage_usagetypes"] = sorted(seen)
+
+    def load_aurora(self) -> None:
+        """Aurora I/O request and Serverless v2 ACU prices (product families vary; usagetypes recorded)."""
+        if self.use_mock:
+            return
+        au = self._d.setdefault("aurora", {})
+        seen = set()
+        for family in ("System Operation", "ServerlessV2", "Aurora Serverless v2"):
+            for rec in self._products({"productFamily": family, "regionCode": self.region}):
+                a = rec["product"]["attributes"]
+                usage = a.get("usagetype", "")
+                seen.add(f"{family}: {usage}")
+                price = _on_demand_usd(rec)
+                if not price or "Limitless" in usage:
+                    continue
+                if "StorageIOUsage" in usage:
+                    au["io_per_million"] = price * (1e6 if price < 1e-3 else 1)   # per request -> per million
+                elif "ServerlessV2" in usage:
+                    au["acu_iopt" if "IOOptimized" in usage or "IO-Optimized" in usage else "acu"] = price
+        self._d["aurora_usagetypes"] = sorted(seen)
+        self._write_cache()
 
     def _fetch_iops(self) -> None:
         seen = set()

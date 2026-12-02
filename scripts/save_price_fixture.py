@@ -13,7 +13,7 @@ import boto3
 
 from aws_cost_scout.pricing.price_list import PriceList, MOCK_FILE
 
-ENGINES = ["mysql", "postgres", "mariadb"]
+ENGINES = ["mysql", "postgres", "mariadb", "aurora-mysql", "aurora-postgresql"]
 
 
 def main():
@@ -28,6 +28,7 @@ def main():
         print(f"{eng:10} {len(pl.offered_classes(eng)):4} classes")
     pl.load_storage()
     pl.load_iops()
+    pl.load_aurora()
 
     out = pl.save(MOCK_FILE)
     print(f"\nsaved -> {out}")
@@ -45,6 +46,13 @@ def main():
         print(f"  {cls:15} {pl.hardware(cls)}")
 
     print("\nstorage $/GB-month:", {k: v for k, v in pl._d["storage"].items()})
+    print("\nAurora storage / I/O / ACU:", pl._d.get("aurora"))
+    print("Aurora usagetypes seen:")
+    for u in pl._d.get("aurora_usagetypes", []):
+        print("  ", u)
+    for cls, eng in [("db.r6g.xlarge", "aurora-mysql"), ("db.r5.large", "aurora-postgresql")]:
+        print(f"  {cls} {eng}: standard {pl.instance_monthly(cls, eng, False)}  "
+              f"I/O-Optimized {pl.instance_monthly(cls, eng, False, io_optimized=True)}")
     print("\nIOPS / throughput $/unit-month:", pl._d.get("iops"))
     print("\nIOPS usagetypes seen (check IOPS_USAGE):")
     for u in pl._d.get("iops_usagetypes", []):
