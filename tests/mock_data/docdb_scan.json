@@ -1,0 +1,716 @@
+{
+  "_comment": "DocumentDB mock scan. Raw docdb Describe* shapes; 'events' stand in for CloudTrail; 'metrics' are synthetic profiles. Unlisted instance metrics use healthy defaults.",
+  "account_id": "111122223333",
+  "region": "us-east-1",
+  "clusters": [
+    {
+      "DBClusterIdentifier": "docdb-legacy-reports",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-legacy-reports",
+      "Engine": "docdb",
+      "EngineVersion": "4.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "legacy-reports-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": []
+    },
+    {
+      "DBClusterIdentifier": "docdb-catalog-prod",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-catalog-prod",
+      "Engine": "docdb",
+      "EngineVersion": "5.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": true,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "catalog-prod-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        },
+        {
+          "DBInstanceIdentifier": "catalog-prod-2",
+          "IsClusterWriter": false,
+          "PromotionTier": 1
+        },
+        {
+          "DBInstanceIdentifier": "catalog-prod-3",
+          "IsClusterWriter": false,
+          "PromotionTier": 2
+        },
+        {
+          "DBInstanceIdentifier": "catalog-prod-4",
+          "IsClusterWriter": false,
+          "PromotionTier": 2
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "docdb-events-ingest",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-events-ingest",
+      "Engine": "docdb",
+      "EngineVersion": "5.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": true,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "events-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        },
+        {
+          "DBInstanceIdentifier": "events-2",
+          "IsClusterWriter": false,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "docdb-staging-api",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-staging-api",
+      "Engine": "docdb",
+      "EngineVersion": "5.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 21,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "staging-api-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "staging"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "docdb-archive",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-archive",
+      "Engine": "docdb",
+      "EngineVersion": "4.0.0",
+      "Status": "stopped",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "archive-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": []
+    },
+    {
+      "DBClusterIdentifier": "docdb-new-svc",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-new-svc",
+      "Engine": "docdb",
+      "EngineVersion": "5.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "-3d",
+      "DeletionProtection": false,
+      "MultiAZ": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "new-svc-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": []
+    }
+  ],
+  "instances": [
+    {
+      "DBInstanceIdentifier": "legacy-reports-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:legacy-reports-1",
+      "DBInstanceClass": "db.r5.large",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "catalog-prod-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:catalog-prod-1",
+      "DBInstanceClass": "db.r5.2xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 0
+    },
+    {
+      "DBInstanceIdentifier": "catalog-prod-2",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:catalog-prod-2",
+      "DBInstanceClass": "db.r5.2xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "catalog-prod-3",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:catalog-prod-3",
+      "DBInstanceClass": "db.r5.2xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 2
+    },
+    {
+      "DBInstanceIdentifier": "catalog-prod-4",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:catalog-prod-4",
+      "DBInstanceClass": "db.r5.2xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 2
+    },
+    {
+      "DBInstanceIdentifier": "events-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:events-1",
+      "DBInstanceClass": "db.r6g.xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 0
+    },
+    {
+      "DBInstanceIdentifier": "events-2",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:events-2",
+      "DBInstanceClass": "db.r6g.xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "staging-api-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:staging-api-1",
+      "DBInstanceClass": "db.t3.medium",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "archive-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:archive-1",
+      "DBInstanceClass": "db.r5.large",
+      "Engine": "docdb",
+      "DBInstanceStatus": "stopped",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "new-svc-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:new-svc-1",
+      "DBInstanceClass": "db.r6g.large",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "-3d",
+      "PromotionTier": 1
+    }
+  ],
+  "snapshots": [
+    {
+      "DBClusterSnapshotIdentifier": "staging-api-pre-migration",
+      "DBClusterIdentifier": "docdb-staging-api",
+      "SnapshotCreateTime": "-200d",
+      "SnapshotType": "manual"
+    },
+    {
+      "DBClusterSnapshotIdentifier": "staging-api-weekly",
+      "DBClusterIdentifier": "docdb-staging-api",
+      "SnapshotCreateTime": "-20d",
+      "SnapshotType": "manual"
+    }
+  ],
+  "global_secondaries": [],
+  "events": {
+    "docdb-archive": [
+      {
+        "name": "StopDBCluster",
+        "time": "-45d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-38d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-38.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-31d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-31.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-24d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-24.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-17d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-17.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-10d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-10.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-3d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-3.01d"
+      }
+    ]
+  },
+  "metrics": {
+    "docdb-legacy-reports": {
+      "VolumeBytesUsed": {
+        "type": "constant",
+        "value": 53687091200,
+        "noise": 0
+      },
+      "VolumeReadIOPs": {
+        "type": "zero"
+      },
+      "VolumeWriteIOPs": {
+        "type": "zero"
+      }
+    },
+    "legacy-reports-1": {
+      "CPUUtilization": {
+        "type": "constant",
+        "value": 2.5,
+        "noise": 0.1
+      },
+      "DatabaseConnections": {
+        "type": "zero"
+      },
+      "OpcountersQuery": {
+        "type": "zero"
+      },
+      "OpcountersInsert": {
+        "type": "zero"
+      },
+      "OpcountersUpdate": {
+        "type": "zero"
+      },
+      "OpcountersDelete": {
+        "type": "zero"
+      },
+      "OpcountersCommand": {
+        "type": "zero"
+      },
+      "OpcountersGetmore": {
+        "type": "zero"
+      }
+    },
+    "docdb-catalog-prod": {
+      "VolumeBytesUsed": {
+        "type": "constant",
+        "value": 16106127360,
+        "noise": 0
+      },
+      "VolumeReadIOPs": {
+        "type": "constant",
+        "value": 200,
+        "noise": 0.05
+      },
+      "VolumeWriteIOPs": {
+        "type": "constant",
+        "value": 100,
+        "noise": 0.05
+      }
+    },
+    "catalog-prod-1": {
+      "CPUUtilization": {
+        "type": "daily",
+        "base": 8,
+        "peak": 20,
+        "noise": 0.03,
+        "max": 100
+      },
+      "DatabaseConnections": {
+        "type": "daily",
+        "base": 50,
+        "peak": 200,
+        "noise": 0.03
+      },
+      "OpcountersQuery": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersInsert": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersUpdate": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersCommand": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "FreeableMemory": {
+        "type": "constant",
+        "value": 48318382080,
+        "noise": 0.01
+      }
+    },
+    "catalog-prod-2": {
+      "CPUUtilization": {
+        "type": "daily",
+        "base": 20,
+        "peak": 55,
+        "noise": 0.03,
+        "max": 100
+      },
+      "DatabaseConnections": {
+        "type": "daily",
+        "base": 20,
+        "peak": 120,
+        "noise": 0.03
+      },
+      "OpcountersQuery": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersInsert": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersUpdate": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersCommand": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      }
+    },
+    "catalog-prod-3": {
+      "CPUUtilization": {
+        "type": "constant",
+        "value": 2.5,
+        "noise": 0.1
+      },
+      "DatabaseConnections": {
+        "type": "zero"
+      },
+      "OpcountersQuery": {
+        "type": "zero"
+      },
+      "OpcountersInsert": {
+        "type": "zero"
+      },
+      "OpcountersUpdate": {
+        "type": "zero"
+      },
+      "OpcountersDelete": {
+        "type": "zero"
+      },
+      "OpcountersCommand": {
+        "type": "zero"
+      },
+      "OpcountersGetmore": {
+        "type": "zero"
+      }
+    },
+    "catalog-prod-4": {
+      "CPUUtilization": {
+        "type": "constant",
+        "value": 2.5,
+        "noise": 0.1
+      },
+      "DatabaseConnections": {
+        "type": "zero"
+      },
+      "OpcountersQuery": {
+        "type": "zero"
+      },
+      "OpcountersInsert": {
+        "type": "zero"
+      },
+      "OpcountersUpdate": {
+        "type": "zero"
+      },
+      "OpcountersDelete": {
+        "type": "zero"
+      },
+      "OpcountersCommand": {
+        "type": "zero"
+      },
+      "OpcountersGetmore": {
+        "type": "zero"
+      }
+    },
+    "docdb-events-ingest": {
+      "VolumeBytesUsed": {
+        "type": "constant",
+        "value": 536870912000,
+        "noise": 0
+      },
+      "VolumeReadIOPs": {
+        "type": "constant",
+        "value": 2000,
+        "noise": 0.05
+      },
+      "VolumeWriteIOPs": {
+        "type": "constant",
+        "value": 1000,
+        "noise": 0.05
+      }
+    },
+    "events-1": {
+      "CPUUtilization": {
+        "type": "daily",
+        "base": 40,
+        "peak": 70,
+        "noise": 0.03,
+        "max": 100
+      },
+      "DatabaseConnections": {
+        "type": "daily",
+        "base": 20,
+        "peak": 120,
+        "noise": 0.03
+      },
+      "OpcountersQuery": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersInsert": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersUpdate": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersCommand": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      }
+    },
+    "events-2": {
+      "CPUUtilization": {
+        "type": "daily",
+        "base": 35,
+        "peak": 65,
+        "noise": 0.03,
+        "max": 100
+      },
+      "DatabaseConnections": {
+        "type": "daily",
+        "base": 20,
+        "peak": 120,
+        "noise": 0.03
+      },
+      "OpcountersQuery": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersInsert": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersUpdate": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersCommand": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      }
+    },
+    "docdb-staging-api": {
+      "VolumeBytesUsed": {
+        "type": "constant",
+        "value": 64424509440,
+        "noise": 0
+      },
+      "VolumeReadIOPs": {
+        "type": "constant",
+        "value": 20,
+        "noise": 0.05
+      },
+      "VolumeWriteIOPs": {
+        "type": "constant",
+        "value": 10,
+        "noise": 0.05
+      },
+      "TotalBackupStorageBilled": {
+        "type": "constant",
+        "value": 128849018880,
+        "noise": 0
+      },
+      "SnapshotStorageUsed": {
+        "type": "constant",
+        "value": 64424509440,
+        "noise": 0
+      },
+      "BackupRetentionPeriodStorageUsed": {
+        "type": "constant",
+        "value": 193273528320,
+        "noise": 0
+      }
+    },
+    "staging-api-1": {
+      "CPUUtilization": {
+        "type": "daily",
+        "base": 20,
+        "peak": 50,
+        "noise": 0.03,
+        "max": 100
+      },
+      "DatabaseConnections": {
+        "type": "daily",
+        "base": 5,
+        "peak": 30,
+        "noise": 0.03
+      },
+      "OpcountersQuery": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersInsert": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersUpdate": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      },
+      "OpcountersCommand": {
+        "type": "daily",
+        "base": 50,
+        "peak": 400,
+        "noise": 0.03
+      }
+    },
+    "docdb-archive": {
+      "VolumeBytesUsed": {
+        "type": "constant",
+        "value": 214748364800,
+        "noise": 0
+      }
+    },
+    "archive-1": {
+      "DatabaseConnections": {
+        "type": "zero"
+      }
+    },
+    "docdb-new-svc": {
+      "VolumeBytesUsed": {
+        "type": "constant",
+        "value": 1073741824,
+        "noise": 0,
+        "start_days_ago": 3
+      }
+    },
+    "new-svc-1": {
+      "CPUUtilization": {
+        "type": "constant",
+        "value": 3,
+        "noise": 0.1,
+        "start_days_ago": 3
+      },
+      "DatabaseConnections": {
+        "type": "zero",
+        "start_days_ago": 3
+      }
+    }
+  }
+}
