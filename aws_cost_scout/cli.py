@@ -48,18 +48,24 @@ def cli() -> None:
     """
 
 
+# OpenSearch contribution: `aws-cost-scout opensearch collect|analyze`.
+from aws_cost_scout.opensearch.cli import opensearch_cli  # noqa: E402  (needs `cli` above)
+
+cli.add_command(opensearch_cli)
+
+
 # ---------------------------------------------------------------------------
 # scan
 # ---------------------------------------------------------------------------
 
 @cli.command()
 @click.option("--service", "services", multiple=True, default=["rds"], show_default=True,
-              help="Service to scan (repeatable). Implemented: rds, aurora.")
+              help="Service to scan (repeatable): rds, aurora, dynamodb, documentdb, opensearch, all.")
 @click.option("--region", envvar="AWS_REGION", default="us-east-1", show_default=True,
               help="AWS region to scan.")
 @click.option("--profile", envvar="AWS_PROFILE", default=None,
               help="AWS named profile (from ~/.aws/credentials).")
-@click.option("--mock", is_flag=True, help="Use tests/mock_data instead of calling AWS.")
+@click.option("--mock", is_flag=True, help="Use bundled mock data instead of calling AWS.")
 @click.option("--details", is_flag=True, help="Print evidence, action and constraints for every finding.")
 @click.option("--alternatives/--no-alternatives", default=True, show_default=True,
               help="Show findings that were not counted after de-duplication.")
@@ -68,12 +74,13 @@ def cli() -> None:
 @click.option("--json", "as_json", is_flag=True, help="Print only the JSON report to stdout.")
 def scan(services, region, profile, mock, details, alternatives, output, as_json) -> None:
     """Scan databases, apply the rule catalog and estimate savings."""
-    from aws_cost_scout.engine.runner import run, SERVICES
+    from aws_cost_scout.engine.runner import run, ALL_SERVICES
     from aws_cost_scout.report.json_out import build_report, write_json
 
-    unknown = [s for s in services if s not in SERVICES]
+    services = list(ALL_SERVICES) if "all" in services else list(services)
+    unknown = [s for s in services if s not in ALL_SERVICES]
     if unknown:
-        _fail(f"Unknown service: {', '.join(unknown)}", f"Implemented services: {', '.join(SERVICES)}")
+        _fail(f"Unknown service: {', '.join(unknown)}", f"Implemented services: {', '.join(ALL_SERVICES)}")
 
     session = None
     if not mock:
@@ -81,11 +88,11 @@ def scan(services, region, profile, mock, details, alternatives, output, as_json
 
     try:
         with err.status("[cyan]Scanning…[/cyan]", spinner="dots"):
-            result = run(session=session, use_mock=mock, region=region, services=list(services))
+            result = run(session=session, use_mock=mock, region=region, services=services)
     except Exception as exc:                     # turn AWS errors into readable messages
         _aws_error(exc)
 
-    report = build_report(result, region=region, services=list(services), mode="mock" if mock else "live")
+    report = build_report(result, region=region, services=services, mode="mock" if mock else "live")
     if output:
         path = write_json(report, output)
 
@@ -96,6 +103,23 @@ def scan(services, region, profile, mock, details, alternatives, output, as_json
     _print_report(report, details=details, alternatives=alternatives)
     if output:
         console.print(f"\n[dim]Full report written to[/dim] [bold]{path}[/bold]")
+
+
+@cli.command()
+@click.option("--region", envvar="AWS_REGION", default="us-east-1", show_default=True,
+              help="Region label used in the report.")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), default="demo-report.json",
+              show_default=True, help="Where to write the combined JSON report.")
+def demo(region, output) -> None:
+    """Offline demo: every service on mock data, one combined report."""
+    from aws_cost_scout.engine.runner import run, ALL_SERVICES
+    from aws_cost_scout.report.json_out import build_report, write_json
+
+    result = run(use_mock=True, region=region, services=list(ALL_SERVICES))
+    report = build_report(result, region=region, services=list(ALL_SERVICES), mode="mock")
+    path = write_json(report, output)
+    _print_report(report, details=False, alternatives=True)
+    console.print(f"\n[dim]Combined demo report written to[/dim] [bold]{path}[/bold]")
 
 
 # ---------------------------------------------------------------------------
@@ -216,16 +240,20 @@ def _print_report(rep: dict, details: bool, alternatives: bool) -> None:
     t.add_column("Severity")
     t.add_column("Conf.")
     t.add_column("Savings / month", justify="right")
-    perf_rows, alt_rows = [], []
+    perf_rows, alt_rows, review_rows = [], [], []
     for r in rep["resources"]:
         for f in r["recommendations"]:
             t.add_row(r["id"], f["rule_id"], f["title"], _sev(f["severity"]), f["confidence"],
                       f"${f['estimated_monthly_savings']:,.2f}")
         perf_rows += [(r["id"], f) for f in r["performance_findings"]]
+        review_rows += [(r["id"], f) for f in r.get("review_findings", [])]
         alt_rows += [(r["id"], f) for f in r["alternatives"]]
     for rid, f in perf_rows:
         label = "[yellow]warning[/yellow]" if f.get("kind") == "warning" else "[cyan]performance[/cyan]"
         t.add_row(rid, f["rule_id"], f["title"], _sev(f["severity"]), f["confidence"], label)
+    for rid, f in review_rows:
+        t.add_row(rid, f["rule_id"], f["title"], _sev(f["severity"]), f["confidence"],
+                  "[magenta]review[/magenta]")
     if t.row_count:
         console.print(t)
     else:
@@ -247,7 +275,7 @@ def _print_report(rep: dict, details: bool, alternatives: bool) -> None:
 
     if details:
         for r in rep["resources"]:
-            for f in r["recommendations"] + r["performance_findings"]:
+            for f in r["recommendations"] + r["performance_findings"] + r.get("review_findings", []):
                 _print_finding(r["id"], f)
 
     cm = rep.get("commitments")
@@ -262,7 +290,8 @@ def _print_report(rep: dict, details: bool, alternatives: bool) -> None:
         f"[bold green]${s['estimated_monthly_savings']:,.2f}/month[/bold green]  "
         f"(${s['estimated_yearly_savings']:,.2f}/year) after de-duplication\n"
         f"[dim]{s['kept']} recommendations · {s['alternatives']} alternatives · "
-        f"{s['performance']} performance / warnings · {s['not_evaluated']} not evaluated\n"
+        f"{s['performance']} performance / warnings · {s.get('review', 0)} review-only · "
+        f"{s['not_evaluated']} not evaluated\n"
         f"Sum of all findings before de-duplication: ${s['sum_of_all_findings_monthly']:,.2f}/month\n"
         f"{rep['pricing_basis']}[/dim]",
         title="Estimated savings", border_style="green"))
@@ -275,6 +304,7 @@ def _print_finding(rid: str, f: dict) -> None:
         t.add_row(str(e["signal"]), str(e["observed"]), str(e["limit"]))
     sav = (f"${f['estimated_monthly_savings']:,.2f}/month" if f["estimated_monthly_savings"] is not None
            else "none yet: upcoming charge, act before the date" if f.get("kind") == "warning"
+           else "review prompt: no savings claimed" if f.get("kind") == "review"
            else "no saving (performance fix)")
     body = Table.grid(padding=(0, 1))
     body.add_row(t)

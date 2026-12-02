@@ -41,6 +41,7 @@ class ResourceResult:
     kept: list[Finding] = field(default_factory=list)                     # counted
     alternatives: list[tuple[Finding, str]] = field(default_factory=list) # (finding, why not counted)
     performance: list[Finding] = field(default_factory=list)              # no saving, always shown
+    reviews: list[Finding] = field(default_factory=list)                  # review prompts (OpenSearch)
     insufficient: list[InsufficientData] = field(default_factory=list)
 
     @property
@@ -55,7 +56,12 @@ def dedupe_resource(res: Resource, results: list) -> ResourceResult:
         if isinstance(r, InsufficientData):
             out.insufficient.append(r)
         elif r.savings_monthly is None:
-            out.performance.append(r)
+            # Review-only prompts (OpenSearch O1-O8) are not performance fixes:
+            # they never carry a saving and must not be counted or relabelled.
+            if getattr(r, "review_only", False):
+                out.reviews.append(r)
+            else:
+                out.performance.append(r)
         else:
             findings.append(r)
     if not findings:

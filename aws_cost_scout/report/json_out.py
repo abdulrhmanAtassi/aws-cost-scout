@@ -25,6 +25,8 @@ SCHEMA_VERSION = "1.0"
 
 def action_type(f: Finding) -> str:
     """Cost Optimization Hub-style action type."""
+    if getattr(f, "review_only", False):
+        return "Review"
     if f.rule_id in DELETE_RULES:
         return "Stop" if f.rule_id == "R1" and "stop" in f.action.lower()[:40] else "Delete"
     comp = f.component or COMPONENT.get(f.rule_id)
@@ -45,6 +47,20 @@ def action_type(f: Finding) -> str:
     return "Rightsize" if f.rule_id == "R2" else "Change class"
 
 
+def _kind(f: Finding) -> str:
+    """saving | warning | performance | review.
+
+    Review-only findings (OpenSearch O1-O8) are prompts to look at a workload:
+    they carry no saving and are never a performance defect, so they get their
+    own kind instead of being mislabelled as "performance".
+    """
+    if getattr(f, "review_only", False):
+        return "review"
+    if f.savings_monthly is not None:
+        return "saving"
+    return "warning" if action_type(f) in ("Upgrade", "Modify backup") else "performance"
+
+
 def finding_dict(f: Finding) -> dict:
     return {
         "rule_id": f.rule_id,
@@ -52,8 +68,7 @@ def finding_dict(f: Finding) -> dict:
         "severity": f.severity,
         "confidence": f.confidence,
         "action_type": action_type(f),
-        "kind": ("warning" if action_type(f) in ("Upgrade", "Modify backup") else "performance")
-                if f.savings_monthly is None else "saving",
+        "kind": _kind(f),
         "estimated_monthly_savings": f.savings_monthly,
         "lookback_days": f.window_days,
         "evidence": [{"signal": k, "observed": _plain(v), "limit": _plain(lim)}
@@ -62,13 +77,15 @@ def finding_dict(f: Finding) -> dict:
         "constraints": list(f.constraints),
         "provenance": f.provenance,
         "pricing_basis": f.pricing_basis,
+        "suppressed_alternatives": list(getattr(f, "alternatives", []) or []),
     }
 
 
 def build_report(run, region: str, services: list[str], mode: str) -> dict:
     resources = []
     raw_total = 0.0
-    counts = {"findings": 0, "kept": 0, "alternatives": 0, "performance": 0, "not_evaluated": 0}
+    counts = {"findings": 0, "kept": 0, "alternatives": 0, "performance": 0,
+              "review": 0, "not_evaluated": 0}
     for rr in run.results:
         r = rr.resource
         raw_total += sum(f.savings_monthly or 0 for f in rr.kept)
@@ -76,6 +93,7 @@ def build_report(run, region: str, services: list[str], mode: str) -> dict:
         counts["kept"] += len(rr.kept)
         counts["alternatives"] += len(rr.alternatives)
         counts["performance"] += len(rr.performance)
+        counts["review"] += len(rr.reviews)
         counts["not_evaluated"] += len(rr.insufficient)
         resources.append({
             "arn": r.arn,
@@ -90,6 +108,7 @@ def build_report(run, region: str, services: list[str], mode: str) -> dict:
             "recommendations": [finding_dict(f) for f in rr.kept],
             "alternatives": [{**finding_dict(f), "not_counted_because": why} for f, why in rr.alternatives],
             "performance_findings": [finding_dict(f) for f in rr.performance],
+            "review_findings": [finding_dict(f) for f in rr.reviews],
             "not_evaluated": [{"rule_id": x.rule_id, "reason": x.reason} for x in rr.insufficient],
         })
     counts["findings"] = counts["kept"] + counts["alternatives"] + counts["performance"]

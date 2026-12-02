@@ -90,7 +90,14 @@ class Finding:
     pricing_basis: str = ""     # "On-Demand list price, us-east-1, 2026-11-24"
     constraints: list[str] = field(default_factory=list)  # ["Stopped instances restart after 7 days"]
     component: str = ""         # dedupe cost component ("support"); "" = the rule's default
-    
+    review_only: bool = False   # True for review prompts that are not optimisation
+                                # actions (OpenSearch O1-O8): savings stay null and
+                                # the report must not label them "performance".
+    alternatives: list[str] = field(default_factory=list)
+                                # recommendations folded into this one by a service's
+                                # own de-duplication (DynamoDB/DocumentDB). Reported
+                                # for transparency and never counted again.
+
 @dataclass
 class InsufficientData:
     rule_id: str      # "R1"

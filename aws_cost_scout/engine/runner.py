@@ -35,6 +35,14 @@ SERVICES = {
     "aurora": (AuroraCollector, aurora_rules.evaluate, True),
 }
 
+# Services contributed by the other branches. They keep their own pipeline and
+# are adapted through aws_cost_scout.integration, so the canonical triples above
+# never grow a special case.
+#   dynamodb / documentdb : Yaman's analyzers (include_rds=False)
+#   opensearch            : Omar's O1-O8 review rules
+EXTRA_SERVICES = ("dynamodb", "documentdb", "opensearch")
+ALL_SERVICES = tuple(SERVICES) + EXTRA_SERVICES
+
 
 @dataclass
 class RunResult:
@@ -55,14 +63,26 @@ def pick_prices(session, use_mock: bool, region: str):
 
 
 def run(session=None, use_mock: bool = False, region: str = "us-east-1",
-        services: list[str] | None = None, prices=None, commitments: bool = True) -> RunResult:
+        services: list[str] | None = None, prices=None, commitments: bool = True,
+        opensearch_snapshot: dict | None = None, opensearch_days: int = 35) -> RunResult:
+    requested = list(services) if services else list(SERVICES)
+    unknown = [s for s in requested if s not in SERVICES and s not in EXTRA_SERVICES]
+    if unknown:
+        raise ValueError(f"Unknown service(s): {', '.join(unknown)}. "
+                         f"Implemented: {', '.join(ALL_SERVICES)}")
+
+    core = [s for s in requested if s in SERVICES]
+    extra_databases = [s for s in requested if s in ("dynamodb", "documentdb")]
+    want_opensearch = "opensearch" in requested
+
     prices = prices or pick_prices(session, use_mock, region)
     all_results: list[ResourceResult] = []
     series_count = 0
     all_aggs: dict = {}
     by_arn: dict = {}
+    bases: list[str] = [prices.basis]
 
-    for name in services or list(SERVICES):
+    for name in core:
         collector_cls, evaluate, needs_ctx = SERVICES[name]
         c = collector_cls(session=session, use_mock=use_mock, region=region)
         resources = c.collect()
@@ -82,11 +102,33 @@ def run(session=None, use_mock: bool = False, region: str = "us-east-1",
             raw = {r.arn: evaluate(r, aggs.get(r.arn, {}), prices) for r in resources}
         all_results += dedupe_all(resources, raw)
 
+    # DynamoDB / DocumentDB: Yaman's analyzers keep their own de-duplication, so
+    # their results are adapted, not re-de-duplicated.
+    if extra_databases:
+        from aws_cost_scout.integration import dynamo_docdb
+        extra_results, extra_series, extra_bases = dynamo_docdb.run(
+            extra_databases, region=region, use_mock=use_mock, session=session)
+        all_results += extra_results
+        series_count += extra_series
+        bases += extra_bases
+
+    # OpenSearch: review-only findings, savings always null.
+    if want_opensearch:
+        from aws_cost_scout.integration import opensearch as opensearch_integration
+        snapshot = opensearch_snapshot
+        if snapshot is None:
+            snapshot = (opensearch_integration.load_example_snapshot() if use_mock
+                        else opensearch_integration.collect([region], opensearch_days, session))
+        os_results, _diagnostics = opensearch_integration.run(snapshot)
+        all_results += os_results
+        bases.append(opensearch_integration.PRICING_BASIS)
+
     # account-level step: R12 / A8 commitments, after every service is de-duplicated
     summary = None
-    if commitments:
+    if commitments and core:
         owned = collect_commitments(session=session, use_mock=use_mock, region=region)
         summary = apply_commitments(all_results, all_aggs, prices, owned, by_arn)
 
-    return RunResult(results=all_results, pricing_basis=prices.basis, series_count=series_count,
+    pricing_basis = " | ".join(dict.fromkeys(b for b in bases if b))
+    return RunResult(results=all_results, pricing_basis=pricing_basis, series_count=series_count,
                      commitments=summary)
