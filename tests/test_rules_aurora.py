@@ -1,0 +1,56 @@
+"""rules/aurora.py: A7 backtrack on dev/test, with a hand-built cluster context."""
+
+from aws_cost_scout.models import Finding
+from aws_cost_scout.pricing.static import StaticPrices
+from aws_cost_scout.rules.aurora import a1_idle_cluster, a7_backup_backtrack
+from tests.helpers import agg, resource
+
+PRICES = StaticPrices()
+
+
+def cluster_ctx(env="test", conn_max=10.0, backtrack=True):
+    cl = resource("aurora-c", rtype="cluster", tags={"Environment": env},
+                  config={"engine": "aurora-mysql", "storage_type": "aurora", "backup_retention_days": 7,
+                          "backtrack_window_s": 86400 if backtrack else 0})
+    m = resource("c-writer", parent_arn=cl.arn,
+                 config={"instance_class": "db.r6g.large", "engine": "aurora-mysql", "writer": True})
+    member_aggs = {"DatabaseConnections:Maximum": agg("DatabaseConnections", max=conn_max, zero_share=0.0),
+                   "CPUUtilization:Maximum": agg(p99=1.0, p50=1.0, max=1.0, mean=1.0)}
+    cl_aggs = {"BacktrackChangeRecordsStored:Maximum": agg("BacktrackChangeRecordsStored", mean=5e6, max=5e6)}
+    ctx = {"by_arn": {cl.arn: cl, m.arn: m}, "aggs": {cl.arn: cl_aggs, m.arn: member_aggs},
+           "members": {cl.arn: [m]}}
+    return cl, cl_aggs, ctx
+
+
+def test_a7_backtrack_on_test_cluster():
+    cl, a, ctx = cluster_ctx()
+    f = a7_backup_backtrack(cl, a, PRICES, ctx)
+    assert isinstance(f, Finding) and f.rule_id == "A7"
+    assert abs(f.savings_monthly - 0.012 * 5 * 730) < 0.05     # $0.012 per M records per hour
+    assert "backtrack" in f.action
+
+
+def test_a7_not_on_prod():
+    cl, a, ctx = cluster_ctx(env="prod")
+    assert a7_backup_backtrack(cl, a, PRICES, ctx) is None
+
+
+def test_a7_nothing_to_do_without_backtrack():
+    cl, a, ctx = cluster_ctx(backtrack=False)
+    assert a7_backup_backtrack(cl, a, PRICES, ctx) is None
+
+
+def test_a7_leaves_idle_cluster_to_a1():
+    cl, a, ctx = cluster_ctx(conn_max=0.0)
+    assert a7_backup_backtrack(cl, a, PRICES, ctx) is None
+
+
+def test_a1_flags_cluster_when_every_member_is_idle():
+    cl, a, ctx = cluster_ctx(conn_max=0.0)
+    f = a1_idle_cluster(cl, a, PRICES, ctx)
+    assert isinstance(f, Finding) and f.rule_id == "A1"
+
+
+def test_a1_not_when_a_member_is_used():
+    cl, a, ctx = cluster_ctx(conn_max=5.0)
+    assert a1_idle_cluster(cl, a, PRICES, ctx) is None

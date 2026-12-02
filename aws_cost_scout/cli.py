@@ -8,7 +8,7 @@ Command-line interface for aws-cost-scout.
     aws-cost-scout scan --mock --details               # evidence for every finding
     aws-cost-scout scan --mock --output report.json    # also save the JSON report
     aws-cost-scout scan --mock --json                  # JSON only, to stdout
-    aws-cost-scout rules                               # list the implemented rules
+    aws-cost-scout rules [--service rds|aurora]        # list the rule catalog
     aws-cost-scout version
 
 Pipeline (engine/runner.py): collect -> fetch -> aggregate -> rules -> de-duplicate.
@@ -103,15 +103,19 @@ def scan(services, region, profile, mock, details, alternatives, output, as_json
 # ---------------------------------------------------------------------------
 
 @cli.command()
-@click.option("--service", default="rds", show_default=True, help="Service whose rules to list.")
+@click.option("--service", type=click.Choice(["rds", "aurora", "all"]), default="all", show_default=True,
+              help="Service whose rules to list.")
 def rules(service) -> None:
     """List the rule catalog and which rules are implemented."""
     from aws_cost_scout.rules.rds import RULE_CATALOG
-    catalogs = {"rds": RULE_CATALOG}
-    if service not in catalogs:
-        _fail(f"No rule catalog for {service!r} yet.", f"Available: {', '.join(catalogs)}")
-    cat = catalogs[service]
+    from aws_cost_scout.rules.aurora import AURORA_RULE_CATALOG
+    catalogs = {"rds": RULE_CATALOG, "aurora": AURORA_RULE_CATALOG}
+    for name in (catalogs if service == "all" else [service]):
+        _print_catalog(name, catalogs[name])
 
+
+def _print_catalog(service: str, cat: list) -> None:
+    """Print one service's rule catalog as a table."""
     t = Table(title=f"{service.upper()} rule catalog (Data Foundations doc)", box=box.SIMPLE_HEAVY,
               show_lines=True, expand=True)
     t.add_column("Rule", style="bold", no_wrap=True)
@@ -126,8 +130,8 @@ def rules(service) -> None:
         t.add_row(r["id"], r["name"], r["checks"], r["window"], r["action"], r["basis"], status)
     console.print(t)
     done = sum(r["implemented"] for r in cat)
-    console.print(f"[bold]{done} of {len(cat)}[/bold] rules implemented. "
-                  "[dim]Window = minimum / default / high-confidence lookback.[/dim]")
+    console.print(f"[bold]{done} of {len(cat)}[/bold] {service.upper()} rules implemented. "
+                  "[dim]Window = minimum / default / high-confidence lookback.[/dim]\n")
 
 
 @cli.command()

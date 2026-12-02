@@ -769,3 +769,40 @@ AURORA_RULES = [a1_idle_cluster, a2_overprovisioned_member, a3_surplus_reader,
 def evaluate(res: Resource, agg: Agg, prices, ctx) -> list[Finding | InsufficientData]:
     results = [rule(res, agg, prices, ctx) for rule in AURORA_RULES]
     return [r for r in results if r is not None]
+
+
+# ----------------------------------------------------------------------
+# catalog (printed by `aws-cost-scout rules --service aurora`)
+# ----------------------------------------------------------------------
+
+AURORA_RULE_CATALOG = [
+    {"id": "A1", "name": "Idle cluster",
+     "checks": "Every member: no connections, CPU p99 < 5%; skips Global DB secondaries and paused Serverless",
+     "window": "7 / 14 / 30", "basis": "AWS + Conv.", "action": "Stop (up to 7 days) or snapshot and delete"},
+    {"id": "A2", "name": "Over-provisioned member",
+     "checks": "CPU p99 and memory used <= 40%, one size smaller <= 80%; guards: cache hit p1 < 99%, swap, lag trend, latency",
+     "window": "14 / 28 / 93", "basis": "AWS (WA) + Conv.", "action": "Smaller class (writer + tier-0/1 readers together)"},
+    {"id": "A3", "name": "Surplus reader",
+     "checks": ">= 2 readers and an idle one (no connections, CPU p99 < 5%); keeps one reader in prod",
+     "window": "14 / 30", "basis": "Conv.", "action": "Delete the reader"},
+    {"id": "A4", "name": "Serverless v2 range",
+     "checks": "Pinned at MinCapacity (lower it / auto-pause), >= 30% without connections (auto-pause), or ceiling binds",
+     "window": "14 / 28", "basis": "AWS + Conv.", "action": "Change Min/Max ACU, MinCapacity 0"},
+    {"id": "A5", "name": "Standard vs I/O-Optimized",
+     "checks": "Monthly cost of both storage modes from billed I/O, storage and instances; 10% hysteresis to revert",
+     "window": "14 / 30", "basis": "AWS pricing", "action": "Switch the cluster storage type"},
+    {"id": "A6", "name": "Serverless v2 candidate",
+     "checks": "Provisioned dev/test cluster with >= 50% of the time without connections or CPU p99/median >= 5",
+     "window": "14 / 28", "basis": "Conv. (estimate)", "action": "Move to db.serverless, MinCapacity 0"},
+    {"id": "A7", "name": "Backup / backtrack",
+     "checks": "Dev/test: billed backup with retention > 7 days, or backtrack enabled",
+     "window": "30", "basis": "AWS + Conv.", "action": "Lower retention, disable backtrack"},
+    {"id": "A8", "name": "Newer-generation class",
+     "checks": "R8 for Aurora members: same-size newer class is cheaper (R9/R12 parts not yet)",
+     "window": "config", "basis": "AWS + Conv.", "action": "Modify class"},
+]
+
+_IMPLEMENTED = {f.__name__.split("_")[0].upper() for f in AURORA_RULES}
+for _r in AURORA_RULE_CATALOG:
+    _r["implemented"] = _r["id"] in _IMPLEMENTED
+    _r.setdefault("needs", "")
