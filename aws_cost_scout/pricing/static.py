@@ -88,3 +88,10 @@ class StaticPrices:
 
     def backtrack_monthly(self, million_records: float) -> float:
         return round(AURORA["backtrack_per_million_hour"] * million_records * HOURS_PER_MONTH, 2)
+
+    def extended_support_hourly(self, engine: str, rate_key: str, serverless: bool = False) -> float | None:
+        """Per vCPU-hour (provisioned). Serverless v2 is billed per ACU-hour: no static price."""
+        if serverless:
+            return None
+        from aws_cost_scout.pricing.engine_support import STATIC_RATE
+        return STATIC_RATE[rate_key]

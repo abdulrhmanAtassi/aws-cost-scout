@@ -164,7 +164,8 @@ def _print_report(rep: dict, details: bool, alternatives: bool) -> None:
         perf_rows += [(r["id"], f) for f in r["performance_findings"]]
         alt_rows += [(r["id"], f) for f in r["alternatives"]]
     for rid, f in perf_rows:
-        t.add_row(rid, f["rule_id"], f["title"], _sev(f["severity"]), f["confidence"], "[cyan]performance[/cyan]")
+        label = "[yellow]warning[/yellow]" if f.get("kind") == "warning" else "[cyan]performance[/cyan]"
+        t.add_row(rid, f["rule_id"], f["title"], _sev(f["severity"]), f["confidence"], label)
     if t.row_count:
         console.print(t)
     else:
@@ -193,7 +194,7 @@ def _print_report(rep: dict, details: bool, alternatives: bool) -> None:
         f"[bold green]${s['estimated_monthly_savings']:,.2f}/month[/bold green]  "
         f"(${s['estimated_yearly_savings']:,.2f}/year) after de-duplication\n"
         f"[dim]{s['kept']} recommendations · {s['alternatives']} alternatives · "
-        f"{s['performance']} performance · {s['not_evaluated']} not evaluated\n"
+        f"{s['performance']} performance / warnings · {s['not_evaluated']} not evaluated\n"
         f"Sum of all findings before de-duplication: ${s['sum_of_all_findings_monthly']:,.2f}/month\n"
         f"{rep['pricing_basis']}[/dim]",
         title="Estimated savings", border_style="green"))
@@ -205,6 +206,7 @@ def _print_finding(rid: str, f: dict) -> None:
     for e in f["evidence"]:
         t.add_row(str(e["signal"]), str(e["observed"]), str(e["limit"]))
     sav = (f"${f['estimated_monthly_savings']:,.2f}/month" if f["estimated_monthly_savings"] is not None
+           else "none yet: upcoming charge, act before the date" if f.get("kind") == "warning"
            else "no saving (performance fix)")
     body = Table.grid(padding=(0, 1))
     body.add_row(t)

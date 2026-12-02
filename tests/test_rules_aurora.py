@@ -2,7 +2,9 @@
 
 from aws_cost_scout.models import Finding
 from aws_cost_scout.pricing.static import StaticPrices
-from aws_cost_scout.rules.aurora import a1_idle_cluster, a7_backup_backtrack
+import os
+
+from aws_cost_scout.rules.aurora import a1_idle_cluster, a7_backup_backtrack, a8_extended_support
 from tests.helpers import agg, resource
 
 PRICES = StaticPrices()
@@ -54,3 +56,28 @@ def test_a1_flags_cluster_when_every_member_is_idle():
 def test_a1_not_when_a_member_is_used():
     cl, a, ctx = cluster_ctx(conn_max=5.0)
     assert a1_idle_cluster(cl, a, PRICES, ctx) is None
+
+
+def _a8(version, conn_max=10.0):
+    cl, a, ctx = cluster_ctx(conn_max=conn_max)
+    m = ctx["members"][cl.arn][0]
+    m.config["engine_version"] = version
+    os.environ["COST_SCOUT_TODAY"] = "2026-12-02"
+    try:
+        return a8_extended_support(m, ctx["aggs"][m.arn], PRICES, ctx)
+    finally:
+        os.environ.pop("COST_SCOUT_TODAY", None)
+
+
+def test_a8_aurora_mysql_2_pays_year_3_rate():
+    f = _a8("5.7.mysql_aurora.2.11.5")
+    assert isinstance(f, Finding) and f.rule_id == "A8" and f.component == "support"
+    assert f.savings_monthly == 0.20 * 2 * 730                 # db.r6g.large = 2 vCPU, year-3 rate
+
+
+def test_a8_supported_aurora_version_is_fine():
+    assert _a8("8.0.mysql_aurora.3.08.0") is None
+
+
+def test_a8_idle_cluster_is_left_to_a1():
+    assert _a8("5.7.mysql_aurora.2.11.5", conn_max=0.0) is None

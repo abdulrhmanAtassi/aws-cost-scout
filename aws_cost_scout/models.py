@@ -89,6 +89,7 @@ class Finding:
     savings_monthly: float | None = None   # 12.41 ($/month); None if no price available
     pricing_basis: str = ""     # "On-Demand list price, us-east-1, 2026-11-24"
     constraints: list[str] = field(default_factory=list)  # ["Stopped instances restart after 7 days"]
+    component: str = ""         # dedupe cost component ("support"); "" = the rule's default
     
 @dataclass
 class InsufficientData:

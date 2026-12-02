@@ -29,6 +29,7 @@ def main():
     pl.load_storage()
     pl.load_iops()
     pl.load_aurora()
+    pl.load_extended_support()
 
     out = pl.save(MOCK_FILE)
     print(f"\nsaved -> {out}")
@@ -53,6 +54,10 @@ def main():
     for cls, eng in [("db.r6g.xlarge", "aurora-mysql"), ("db.r5.large", "aurora-postgresql")]:
         print(f"  {cls} {eng}: standard {pl.instance_monthly(cls, eng, False)}  "
               f"I/O-Optimized {pl.instance_monthly(cls, eng, False, io_optimized=True)}")
+    print("\nExtended Support $/hour:", pl._d.get("extended_support"))
+    print("Extended Support usagetypes seen:")
+    for u in pl._d.get("extended_support_usagetypes", []):
+        print("  ", u)
     print("\nIOPS / throughput $/unit-month:", pl._d.get("iops"))
     print("\nIOPS usagetypes seen (check IOPS_USAGE):")
     for u in pl._d.get("iops_usagetypes", []):

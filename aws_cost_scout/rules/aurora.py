@@ -9,7 +9,7 @@ resource and aggregate of the scan:
     ctx = {"by_arn": {arn: Resource}, "aggs": {arn: {key: MetricAggregate}},
            "members": {cluster_arn: [member Resources]}}
 
-Implemented: A1–A8 (A8 = generation only; Extended Support and commitments not yet).
+Implemented: A1–A8 (A8 = generation + Extended Support; commitments not yet).
 """
 
 from __future__ import annotations
@@ -757,17 +757,106 @@ def a8_newer_generation(res: Resource, agg: Agg, prices, ctx) -> Finding | Insuf
     )
 
 
+def a8_extended_support(res: Resource, agg: Agg, prices, ctx) -> Finding | None:
+    """
+    R9 for Aurora: each member instance pays RDS Extended Support per vCPU-hour
+    (Serverless v2 per ACU-hour) once the Aurora major version is past standard support.
+    Reported per member, so a reader that A3 deletes does not double count.
+    """
+    from aws_cost_scout.pricing.engine_support import status, UPGRADE_TO, DISABLED, WARN_DAYS, today, vcpu_from_class
+    c = res.config
+    if res.resource_type != "instance" or res.status != "available" or is_ignored(res):
+        return None
+    cluster = ctx["by_arn"].get(res.parent_arn)
+    if cluster is None:
+        return None
+    members = ctx["members"].get(cluster.arn, [])
+    if members and all((ctx["aggs"].get(m.arn, {}).get(CONN) or MetricAggregate("", "", 0, 0, 0)).max == 0
+                       for m in members):
+        return None                          # idle cluster: A1 deletes it, Extended Support included
+    engine, version = c.get("engine"), c.get("engine_version") or cluster.config.get("engine_version")
+    st = status(engine, version)
+    if st.state in ("standard", "unknown"):
+        return None
+
+    serverless = bool(c.get("serverless"))
+    cls = c.get("instance_class")
+    if serverless:
+        acu = agg.get("ServerlessDatabaseCapacity:Average")
+        units, unit_name = ((acu.mean if acu and acu.has_data else None), "ACU (mean)")
+    else:
+        from aws_cost_scout.pricing.class_specs import spec
+        sp = spec(cls, prices, engine) if hasattr(prices, "hardware") else None
+        units, unit_name = ((sp.vcpu if sp and sp.vcpu else vcpu_from_class(cls)), "vCPU")
+    disabled = (cluster.config.get("engine_lifecycle_support") or c.get("engine_lifecycle_support")) == DISABLED
+    target = UPGRADE_TO.get(engine, "a supported major version")
+
+    def monthly(rate_key):
+        rate = prices.extended_support_hourly(engine, rate_key, serverless)
+        return round(rate * units * H, 2) if (rate is not None and units) else None
+
+    role = ("writer" if c.get("writer") else "reader") + f" in {cluster.id}"
+    evidence = {
+        "Role":                    (role, "—"),
+        "Engine":                  (f"{engine} {version} (Aurora major {st.major})", "—"),
+        "End of standard support": (st.end_standard.isoformat(), f"warn {WARN_DAYS} days before"),
+        "End of Extended Support": (st.end_extended.isoformat(), "forced upgrade after"),
+        "Billed units":            (f"{units:g} {unit_name}" if units else "unknown", "—"),
+    }
+    constraints = [
+        "Upgrade the whole cluster (all members) together; test the application first",
+        "Aurora MySQL 2 -> 3 and Aurora PostgreSQL majors: use Blue/Green Deployments or an in-place major upgrade",
+    ]
+    if disabled:
+        title, sev, savings = "Extended Support disabled: automatic major-version upgrade", "MEDIUM", None
+        action = f"Aurora will upgrade the cluster after {st.end_standard}. Upgrade to {target} yourself first."
+    elif st.state == "upcoming":
+        future = monthly("yr1-2")
+        title, sev, savings = f"Extended Support starts in {st.days_left} days", "MEDIUM", None
+        evidence["Cost if not upgraded"] = (f"${future:,.2f}/month from {st.end_standard}" if future else "unknown", "$0")
+        action = f"Upgrade {cluster.id} to {target} before {st.end_standard} to avoid Extended Support charges."
+    elif st.state == "extended":
+        savings = monthly(st.rate_key)
+        if savings is None:
+            return None
+        rate = prices.extended_support_hourly(engine, st.rate_key, serverless)
+        title = f"Paying RDS Extended Support (year {'3' if st.year == 3 else '1-2'})"
+        sev = "HIGH" if (savings >= 100 or st.year == 3) else "MEDIUM"
+        evidence["Extended Support rate"] = (f"${rate:.3f} per {'ACU' if serverless else 'vCPU'}-hour", "$0 on a supported version")
+        evidence["Extended Support cost"] = (f"${savings:,.2f}/month", "$0")
+        if st.year != 3 and st.year3_start and (st.year3_start - today()).days <= WARN_DAYS:
+            constraints.append(f"Year-3 pricing (double rate) starts on {st.year3_start}")
+        action = f"Upgrade {cluster.id} to {target} to stop the Extended Support charge."
+    else:
+        title, sev, savings = "Past the end of Extended Support", "HIGH", None
+        action = f"Aurora will force an upgrade; upgrade {cluster.id} to {target} now."
+    if getattr(prices, "used_static_fallback", False):
+        constraints.append("Extended Support rate from the static table (us-east-1): refresh the price fixture")
+
+    return Finding(
+        rule_id="A8", arn=res.arn, resource_id=res.id, title=title, severity=sev, confidence="HIGH",
+        evidence=evidence, window_days=0,
+        provenance="[AWS] RDS Extended Support for Aurora: per vCPU-hour (provisioned) or ACU-hour "
+                   "(Serverless v2); doc A8 = R9 applied to Aurora",
+        action=action, savings_monthly=savings, pricing_basis=prices.basis, constraints=constraints,
+        component="support",                 # an engine upgrade does not compete with a class change
+    )
+
+
 # ----------------------------------------------------------------------
 # registry
 # ----------------------------------------------------------------------
 
 AURORA_RULES = [a1_idle_cluster, a2_overprovisioned_member, a3_surplus_reader,
                 a4_serverless_range, a5_storage_config, a6_serverless_candidate,
-                a7_backup_backtrack, a8_newer_generation]
+                a7_backup_backtrack, a8_newer_generation, a8_extended_support]
 
 
 def evaluate(res: Resource, agg: Agg, prices, ctx) -> list[Finding | InsufficientData]:
-    results = [rule(res, agg, prices, ctx) for rule in AURORA_RULES]
+    results = []
+    for rule in AURORA_RULES:
+        prices.used_static_fallback = False      # the flag reports only this rule's own price lookups
+        results.append(rule(res, agg, prices, ctx))
     return [r for r in results if r is not None]
 
 
@@ -797,9 +886,9 @@ AURORA_RULE_CATALOG = [
     {"id": "A7", "name": "Backup / backtrack",
      "checks": "Dev/test: billed backup with retention > 7 days, or backtrack enabled",
      "window": "30", "basis": "AWS + Conv.", "action": "Lower retention, disable backtrack"},
-    {"id": "A8", "name": "Newer-generation class",
-     "checks": "R8 for Aurora members: same-size newer class is cheaper (R9/R12 parts not yet)",
-     "window": "config", "basis": "AWS + Conv.", "action": "Modify class"},
+    {"id": "A8", "name": "Generation + Extended Support",
+     "checks": "R8 for members (cheaper newer class) and R9 (major version past standard support, per vCPU/ACU-hour); R12 part not yet",
+     "window": "config", "basis": "AWS + Conv.", "action": "Modify class / major-version upgrade"},
 ]
 
 _IMPLEMENTED = {f.__name__.split("_")[0].upper() for f in AURORA_RULES}

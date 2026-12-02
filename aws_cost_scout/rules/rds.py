@@ -7,7 +7,7 @@ Each rule: rule(resource, agg, prices) -> None | InsufficientData | Finding
   - agg      : {"Metric:Statistic": MetricAggregate} for this resource
   - prices   : object with instance_monthly() / storage_monthly() and .basis
 
-Implemented: R1–R8, R10.  Planned: R2–R5, R8, R9, R11, R12.
+Implemented: R1–R10.  Planned: R11 (snapshots), R12 (commitments).
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ Agg = dict[str, MetricAggregate]
 CONN  = "DatabaseConnections:Maximum"
 CPU   = "CPUUtilization:Maximum"
 IOPS  = "ReadIOPS+WriteIOPS:Average"
+HOURS = 730                # hours per month (AWS pricing convention)
 
 # R1 thresholds (doc: tool default, [Convention], configurable)
 R1_MIN_DAYS, R1_DEFAULT_DAYS, R1_HIGH_DAYS = 7, 14, 30   # minimum / default / high confidence
@@ -49,6 +50,17 @@ def _storage_cost(res: Resource, prices) -> float | None:
     c = res.config
     return prices.storage_monthly(c.get("storage_type"), c.get("allocated_storage_gb", 0),
                                   c.get("multi_az", False))
+
+
+def _es_vcpu(cls: str, prices, engine: str) -> int | None:
+    """vCPU count for Extended Support billing: Price List hardware first, then the class name."""
+    from aws_cost_scout.pricing.engine_support import vcpu_from_class
+    if hasattr(prices, "hardware"):
+        from aws_cost_scout.pricing.class_specs import spec
+        sp = spec(cls, prices, engine)
+        if sp is not None and sp.vcpu:
+            return sp.vcpu
+    return vcpu_from_class(cls)
 
 
 def _add(*parts: float | None) -> float | None:
@@ -990,19 +1002,101 @@ def r5_storage_type_mismatch(res: Resource, agg: Agg, prices) -> Finding | Insuf
 
 
 # ----------------------------------------------------------------------
+# R9 — RDS Extended Support charges  (doc section 7, R9)
+# ----------------------------------------------------------------------
+
+def r9_extended_support(res: Resource, agg: Agg, prices) -> Finding | None:
+    """
+    The engine major version is past (or within 90 days of) the RDS end of
+    standard support, so RDS Extended Support is billed per vCPU-hour
+    (x2 for Multi-AZ: the standby is charged too).
+    """
+    from aws_cost_scout.pricing.engine_support import status, UPGRADE_TO, DISABLED, WARN_DAYS, today
+    c = res.config
+    if res.status != "available" or is_ignored(res):
+        return None                          # stopped: no instance-hours, no Extended Support
+    engine, version = c.get("engine"), c.get("engine_version")
+    st = status(engine, version)
+    if st.state in ("standard", "unknown"):
+        return None
+
+    cls = c.get("instance_class")
+    vcpu = _es_vcpu(cls, prices, engine)
+    multi = 2 if c.get("multi_az") else 1
+    disabled = c.get("engine_lifecycle_support") == DISABLED
+    target = UPGRADE_TO.get(engine, "a supported major version")
+
+    def monthly(rate_key):
+        rate = prices.extended_support_hourly(engine, rate_key)
+        return round(rate * vcpu * multi * HOURS, 2) if (rate is not None and vcpu) else None
+
+    evidence = {
+        "Engine":                 (f"{engine} {version} (major {st.major})", "—"),
+        "End of standard support": (st.end_standard.isoformat(), f"warn {WARN_DAYS} days before"),
+        "End of Extended Support": (st.end_extended.isoformat(), "forced upgrade after"),
+        "Billed vCPUs":           (f"{vcpu} x {multi} ({'Multi-AZ' if multi == 2 else 'Single-AZ'})", "—"),
+    }
+    constraints = [
+        "A major-version upgrade needs application testing; use RDS Blue/Green Deployments to cut over",
+        "Extended Support dates come from the AWS release calendars (pricing/engine_support.py)",
+    ]
+
+    if disabled:
+        title, sev, savings = "Extended Support disabled: automatic major-version upgrade", "MEDIUM", None
+        evidence["Lifecycle support"] = (c.get("engine_lifecycle_support"), "—")
+        action = (f"RDS will upgrade this instance to a supported version at/after {st.end_standard}. "
+                  f"Upgrade to {target} yourself first, in a tested window.")
+    elif st.state == "upcoming":
+        future = monthly("yr1-2")
+        title = f"Extended Support starts in {st.days_left} days"
+        sev, savings = "MEDIUM", None        # nothing is billed yet: a warning, not a saving
+        evidence["Cost if not upgraded"] = (f"${future:,.2f}/month from {st.end_standard}" if future else "unknown", "$0")
+        action = f"Upgrade to {target} before {st.end_standard} to avoid Extended Support charges."
+    elif st.state == "extended":
+        savings = monthly(st.rate_key)
+        if savings is None:
+            return None
+        title = f"Paying RDS Extended Support (year {'3' if st.year == 3 else '1-2'})"
+        sev = "HIGH" if (savings >= 100 or st.year == 3) else "MEDIUM"
+        rate = prices.extended_support_hourly(engine, st.rate_key)
+        evidence["Extended Support rate"] = (f"${rate:.3f} per vCPU-hour", "$0 on a supported version")
+        evidence["Extended Support cost"] = (f"${savings:,.2f}/month", "$0")
+        if st.year != 3 and st.year3_start and (st.year3_start - today()).days <= WARN_DAYS:
+            constraints.append(f"Year-3 pricing (double rate) starts on {st.year3_start}")
+        action = f"Upgrade the major version to {target} (Blue/Green deployment) to stop the charge."
+    else:                                    # past the end of Extended Support
+        title, sev, savings = "Past the end of Extended Support", "HIGH", None
+        action = f"RDS will force an upgrade; upgrade to {target} now."
+
+    if getattr(prices, "used_static_fallback", False):
+        constraints.append("Extended Support rate from the static table (us-east-1): refresh the price fixture")
+
+    return Finding(
+        rule_id="R9", arn=res.arn, resource_id=res.id, title=title, severity=sev, confidence="HIGH",
+        evidence=evidence, window_days=0,
+        provenance="[AWS] RDS Extended Support: per vCPU-hour, standby included, from the day after "
+                   "end of standard support (release calendars)",
+        action=action, savings_monthly=savings, pricing_basis=prices.basis, constraints=constraints,
+    )
+
+
+# ----------------------------------------------------------------------
 # registry
 # ----------------------------------------------------------------------
 
 RDS_RULES = [r1_idle_instance, r2_overprovisioned, r3_burstable_fit, r4_overallocated_storage,
              r5_storage_type_mismatch, r6_idle_replica, r7_multi_az_nonprod, r8_newer_generation,
-             r10_stopped_instance]
+             r9_extended_support, r10_stopped_instance]
 
 
 def evaluate(res: Resource, agg: Agg, prices) -> list[Finding | InsufficientData]:
     """Run every RDS rule on one instance; drop the None results."""
     if res.resource_type != "instance":
         return []
-    results = [rule(res, agg, prices) for rule in RDS_RULES]
+    results = []
+    for rule in RDS_RULES:
+        prices.used_static_fallback = False      # the flag reports only this rule's own price lookups
+        results.append(rule(res, agg, prices))
     return [r for r in results if r is not None]
 
 
@@ -1037,8 +1131,7 @@ RULE_CATALOG = [
      "window": "config", "basis": "AWS + Conv.", "action": "Modify class"},
     {"id": "R9",  "name": "Extended Support charges",
      "checks": "Engine version past (or within 90 days of) end of standard support",
-     "window": "config + 30", "basis": "AWS", "action": "Major-version upgrade",
-     "needs": "pricing/engine_support.py"},
+     "window": "config", "basis": "AWS", "action": "Major-version upgrade (Blue/Green)"},
     {"id": "R10", "name": "Stopped, still paying",
      "checks": "Stopped (or stop/auto-restart loop) for >= 90% of 30 days, no connections",
      "window": "30", "basis": "AWS + Conv.", "action": "Final snapshot, then delete"},

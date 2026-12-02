@@ -31,6 +31,7 @@ COMPONENT = {
     "R4": "storage", "R5": "storage",
     "A2": "instance", "A4": "instance", "A5": "storage",
     "A6": "instance", "A7": "backup", "A8": "instance",
+    "R9": "support",                       # engine upgrade: separate from class/storage changes
 }
 
 
@@ -73,7 +74,7 @@ def dedupe_resource(res: Resource, results: list) -> ResourceResult:
     # 2. one change per cost component, largest saving wins
     by_comp: dict[str, list[Finding]] = {}
     for f in findings:
-        by_comp.setdefault(COMPONENT.get(f.rule_id, f.rule_id), []).append(f)
+        by_comp.setdefault(f.component or COMPONENT.get(f.rule_id, f.rule_id), []).append(f)
     for comp, group in by_comp.items():
         top = max(group, key=lambda f: f.savings_monthly)
         out.kept.append(top)

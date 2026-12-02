@@ -48,3 +48,10 @@ def test_total_savings():
     a = dedupe_resource(RES, [finding("R2", 10.5)])
     b = dedupe_resource(RES, [finding("R4", 4.25)])
     assert total_savings([a, b]) == 14.75
+
+
+def test_component_override_keeps_engine_upgrade_next_to_class_change():
+    gen, es = finding("A8", 20), finding("A8", 584)
+    es.component = "support"
+    out = dedupe_resource(RES, [gen, es])
+    assert out.savings_monthly == 604

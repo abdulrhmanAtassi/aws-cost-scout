@@ -1,8 +1,10 @@
 """rules/rds.py: R1 idle instance and R7 Multi-AZ on non-prod, with synthetic aggregates."""
 
+import os
+
 from aws_cost_scout.models import Finding, InsufficientData
 from aws_cost_scout.pricing.static import StaticPrices
-from aws_cost_scout.rules.rds import r1_idle_instance, r7_multi_az_nonprod
+from aws_cost_scout.rules.rds import r1_idle_instance, r7_multi_az_nonprod, r9_extended_support
 from tests.helpers import agg, resource
 
 PRICES = StaticPrices()
@@ -55,3 +57,36 @@ def test_r7_never_on_prod_or_unknown():
     for tags in ({"Environment": "prod"}, {}):
         res = resource("orders", config={**CFG, "multi_az": True}, tags=tags)
         assert r7_multi_az_nonprod(res, {}, PRICES) is None
+
+
+def _r9(version, **cfg):
+    os.environ["COST_SCOUT_TODAY"] = "2026-12-02"
+    try:
+        res = resource(config={**CFG, "engine": cfg.pop("engine", "mysql"), "engine_version": version, **cfg})
+        return r9_extended_support(res, {}, PRICES)
+    finally:
+        os.environ.pop("COST_SCOUT_TODAY", None)
+
+
+def test_r9_mysql_80_pays_extended_support():
+    f = _r9("8.0.35")
+    assert isinstance(f, Finding) and f.rule_id == "R9"
+    assert f.savings_monthly == 0.10 * 2 * 730                 # db.m5.large = 2 vCPU, Single-AZ
+
+
+def test_r9_multi_az_doubles_the_charge():
+    assert _r9("8.0.35", multi_az=True).savings_monthly == 0.10 * 2 * 2 * 730
+
+
+def test_r9_upcoming_is_a_warning_without_saving():
+    f = _r9("14.12", engine="postgres")
+    assert f.savings_monthly is None and "88 days" in f.title
+
+
+def test_r9_supported_version_is_fine():
+    assert _r9("8.4.3") is None and _r9("15.4", engine="postgres") is None
+
+
+def test_r9_disabled_lifecycle_means_forced_upgrade_not_charge():
+    f = _r9("8.0.35", engine_lifecycle_support="open-source-rds-extended-support-disabled")
+    assert f.savings_monthly is None and "automatic" in f.title.lower()

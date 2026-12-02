@@ -27,9 +27,11 @@ def action_type(f: Finding) -> str:
     """Cost Optimization Hub-style action type."""
     if f.rule_id in DELETE_RULES:
         return "Stop" if f.rule_id == "R1" and "stop" in f.action.lower()[:40] else "Delete"
+    comp = f.component or COMPONENT.get(f.rule_id)
+    if comp == "support":
+        return "Upgrade"                       # R9 / A8 Extended Support: major-version upgrade
     if f.savings_monthly is None:
         return "Upsize"
-    comp = COMPONENT.get(f.rule_id)
     if comp == "storage":
         return "Modify storage"
     if f.rule_id == "R7":
@@ -44,6 +46,7 @@ def finding_dict(f: Finding) -> dict:
         "severity": f.severity,
         "confidence": f.confidence,
         "action_type": action_type(f),
+        "kind": ("warning" if action_type(f) == "Upgrade" else "performance") if f.savings_monthly is None else "saving",
         "estimated_monthly_savings": f.savings_monthly,
         "lookback_days": f.window_days,
         "evidence": [{"signal": k, "observed": _plain(v), "limit": _plain(lim)}

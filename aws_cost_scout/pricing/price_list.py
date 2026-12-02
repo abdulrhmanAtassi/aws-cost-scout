@@ -89,6 +89,7 @@ class PriceList:
         self.region = region
         self.use_mock = use_mock
         self.cache_file = Path(cache_dir) / f"rds-prices-{region}.json"
+        self.used_static_fallback = False     # reset by the rule evaluators before every rule
 
         if use_mock:
             self._d = json.loads(MOCK_FILE.read_text(encoding="utf-8")) if MOCK_FILE.exists() else _empty(region)
@@ -161,6 +162,19 @@ class PriceList:
             self.used_static_fallback = True
             return self._static().backtrack_monthly(million_records)
         return round(price * million_records * HOURS_PER_MONTH, 2)
+
+    def extended_support_hourly(self, engine: str, rate_key: str, serverless: bool = False) -> float | None:
+        """RDS Extended Support price per vCPU-hour (per ACU-hour when serverless)."""
+        mapped = ENGINE_MAP.get(engine or "")
+        unit = "acu" if serverless else "vcpu"
+        price = None
+        if mapped:
+            price = self._d.get("extended_support", {}).get(f"{mapped[0]}|{rate_key}|{unit}")
+        if price is None:
+            price = self._static().extended_support_hourly(engine, rate_key, serverless)
+            if price is not None:
+                self.used_static_fallback = True
+        return price
 
     def _static(self):
         from aws_cost_scout.pricing.static import StaticPrices
@@ -295,6 +309,9 @@ class PriceList:
             if a.get("locationType", "AWS Region") != "AWS Region":
                 continue
             iopt = "IOOptimized" in usage or "IO-Optimized" in usage
+            if "ExtendedSupport" in usage:
+                self._record_extended_support(pl_engine, usage, _on_demand_usd(rec))
+                continue
             if any(s in usage for s in _SKIP_USAGE if s != "IOOptimized"):
                 continue
             deployment = a.get("deploymentOption")
@@ -348,6 +365,33 @@ class PriceList:
             old = self._d["storage"].get(key)
             self._d["storage"][key] = price if old is None else min(old, price)
         self._d["storage_usagetypes"] = sorted(seen)
+
+    def _record_extended_support(self, pl_engine: str, usage: str, price) -> None:
+        """e.g. 'USE1-ExtendedSupport:Yr1-Yr2:MySQL8.0' -> extended_support['MySQL|yr1-2|vcpu']."""
+        self._d.setdefault("extended_support_usagetypes", [])
+        if usage not in self._d["extended_support_usagetypes"]:
+            self._d["extended_support_usagetypes"].append(usage)
+        if not price:
+            return
+        key = "yr3" if ("Yr3" in usage or "Year3" in usage) else "yr1-2"
+        unit = "acu" if ("ACU" in usage or "Serverless" in usage) else "vcpu"
+        es = self._d.setdefault("extended_support", {})
+        k = f"{pl_engine}|{key}|{unit}"
+        es[k] = price if k not in es else min(es[k], price)
+
+    def load_extended_support(self) -> None:
+        """Extended Support prices, in case they sit in their own product family."""
+        if self.use_mock:
+            return
+        for family in ("Extended Support", "Database Extended Support"):
+            try:
+                for rec in self._products({"productFamily": family, "regionCode": self.region}):
+                    a = rec["product"]["attributes"]
+                    usage = a.get("usagetype", "")
+                    self._record_extended_support(a.get("databaseEngine", ""), usage, _on_demand_usd(rec))
+            except Exception:                      # unknown family: nothing to load
+                continue
+        self._write_cache()
 
     def load_aurora(self) -> None:
         """Aurora I/O request and Serverless v2 ACU prices (product families vary; usagetypes recorded)."""

@@ -1,6 +1,6 @@
 {
  "region": "us-east-1",
- "retrieved": "2026-12-01T05:21:06.956422+00:00",
+ "retrieved": "2026-12-02T05:17:14.348888+00:00",
  "engines_loaded": [
   "MySQL|",
   "PostgreSQL|",
@@ -4802,13 +4802,21 @@
   "Provisioned Throughput: RDS:Multi-AZCluster-GP3-Throughput"
  ],
  "aurora": {
+  "aurora-iopt1": 0.225,
+  "aurora": 0.1,
   "io_per_million": 0.19999999999999998,
+  "backtrack_per_million_hour": 0.012,
   "acu": 0.12,
-  "acu_iopt": 0.16
+  "acu_iopt": 0.16,
+  "backup_gb_month": 0.021
  },
  "aurora_usagetypes": [
   "ServerlessV2: Aurora:ServerlessV2IOOptimizedUsage",
   "ServerlessV2: Aurora:ServerlessV2Usage",
+  "Storage Snapshot: Aurora:BackupUsage",
+  "Storage Snapshot: Aurora:BackupUsage-LimitlessPreview",
+  "Storage Snapshot: RDS:ChargedBackupUsage",
+  "Storage Snapshot: RDSCustom:ChargedBackupUsage",
   "System Operation: Aurora:BacktrackUsage",
   "System Operation: Aurora:SnapshotExportToS3",
   "System Operation: Aurora:StorageIOUsage",
