@@ -9,7 +9,7 @@ Live mode : dynamodb.list_tables -> dynamodb.describe_table (+ tags)
 
 from datetime import datetime
 
-from aws_cost_scout.collectors.base_collector import BaseCollector
+from aws_cost_scout.collectors.base import BaseCollector
 from aws_cost_scout.models import Resource, MetricSpec
 
 
