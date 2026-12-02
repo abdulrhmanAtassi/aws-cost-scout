@@ -141,7 +141,8 @@
           "Key": "Team",
           "Value": "data"
         }
-      ]
+      ],
+      "BackupRetentionPeriod": 14
     },
     {
       "DBInstanceIdentifier": "test-mysql-burst",
@@ -183,6 +184,50 @@
         {
           "Key": "Team",
           "Value": "analytics"
+        }
+      ]
+    },
+    {
+      "DBInstanceIdentifier": "prod-postgres-api",
+      "DBInstanceClass": "db.m6g.large",
+      "Engine": "postgres",
+      "EngineVersion": "16.4",
+      "DBInstanceStatus": "available",
+      "MasterUsername": "admin",
+      "AllocatedStorage": 200,
+      "MultiAZ": true,
+      "StorageType": "gp3",
+      "StorageEncrypted": true,
+      "BackupRetentionPeriod": 7,
+      "AvailabilityZone": "us-east-1a",
+      "Endpoint": {
+        "Address": "prod-mysql-large.abc123.us-east-1.rds.amazonaws.com",
+        "Port": 3306
+      },
+      "InstanceCreateTime": "2025-05-01T09:00:00Z",
+      "Tags": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "backend"
+        }
+      ],
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:prod-postgres-api",
+      "Iops": 3000,
+      "StorageThroughput": 125,
+      "ReadReplicaDBInstanceIdentifiers": [],
+      "ReadReplicaSourceDBInstanceIdentifier": null,
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "api"
         }
       ]
     }

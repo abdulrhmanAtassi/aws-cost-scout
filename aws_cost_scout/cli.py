@@ -190,6 +190,14 @@ def _print_report(rep: dict, details: bool, alternatives: bool) -> None:
             for f in r["recommendations"] + r["performance_findings"]:
                 _print_finding(r["id"], f)
 
+    cm = rep.get("commitments")
+    if cm and cm["findings"]:
+        unused = ", ".join(f"{k} {v:g}" for k, v in cm["ri_units_unused"].items()) or "none"
+        console.print(f"[bold]Commitments (R12 / A8)[/bold]: {cm['findings']} steady instances not covered · "
+                      f"suggested 1-year Database Savings Plan ≈ [bold]${cm['suggested_commitment_per_hour']:.3f}/hour[/bold] · "
+                      f"unused RI units: {unused}. [dim]{len(cm['skipped_for_open_changes'])} instances wait for "
+                      f"open changes first.[/dim]")
+
     console.print(Panel.fit(
         f"[bold green]${s['estimated_monthly_savings']:,.2f}/month[/bold green]  "
         f"(${s['estimated_yearly_savings']:,.2f}/year) after de-duplication\n"

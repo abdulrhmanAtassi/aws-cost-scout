@@ -30,6 +30,12 @@ def action_type(f: Finding) -> str:
     comp = f.component or COMPONENT.get(f.rule_id)
     if comp == "support":
         return "Upgrade"                       # R9 / A8 Extended Support: major-version upgrade
+    if comp == "snapshot":
+        return "Delete"                        # R11 / A7 old manual snapshot
+    if comp == "commitment":
+        return "Purchase commitment"           # R12 / A8 Reserved Instance or Database Savings Plan
+    if comp == "backup":
+        return "Modify backup"
     if f.savings_monthly is None:
         return "Upsize"
     if comp == "storage":
@@ -46,7 +52,8 @@ def finding_dict(f: Finding) -> dict:
         "severity": f.severity,
         "confidence": f.confidence,
         "action_type": action_type(f),
-        "kind": ("warning" if action_type(f) == "Upgrade" else "performance") if f.savings_monthly is None else "saving",
+        "kind": ("warning" if action_type(f) in ("Upgrade", "Modify backup") else "performance")
+                if f.savings_monthly is None else "saving",
         "estimated_monthly_savings": f.savings_monthly,
         "lookback_days": f.window_days,
         "evidence": [{"signal": k, "observed": _plain(v), "limit": _plain(lim)}
@@ -105,7 +112,24 @@ def build_report(run, region: str, services: list[str], mode: str) -> dict:
             "estimated_monthly_savings": total,
             "estimated_yearly_savings": round(total * 12, 2),
         },
+        "commitments": _commitments(getattr(run, "commitments", None)),
         "resources": resources,
+    }
+
+
+def _commitments(c: dict | None) -> dict | None:
+    """Account-level R12 / A8 summary, JSON-safe (tuple keys -> 'engine/family')."""
+    if c is None:
+        return None
+    key = lambda k: "/".join(k) if isinstance(k, tuple) else str(k)
+    return {
+        "candidates": c["candidates"],
+        "findings": c["findings"],
+        "suggested_commitment_per_hour": c["suggested_commitment_per_hour"],
+        "active_database_savings_plans_per_hour": c["active_database_savings_plans_per_hour"],
+        "ri_units_owned": {key(k): v for k, v in c["ri_units_owned"].items()},
+        "ri_units_unused": {key(k): v for k, v in c["ri_units_unused"].items()},
+        "skipped_for_open_changes": c["skipped_for_open_changes"],
     }
 
 

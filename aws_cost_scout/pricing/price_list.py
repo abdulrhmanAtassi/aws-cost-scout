@@ -163,6 +163,22 @@ class PriceList:
             return self._static().backtrack_monthly(million_records)
         return round(price * million_records * HOURS_PER_MONTH, 2)
 
+    def reserved_hourly(self, instance_class: str, engine: str, multi_az: bool,
+                        io_optimized: bool = False) -> float | None:
+        """1-year No Upfront standard RI, effective $/hour (None when the fixture has no reserved terms)."""
+        aurora = (engine or "").startswith("aurora")
+        key = self._instance_key(instance_class, engine, False if aurora else multi_az, None)
+        if key and io_optimized:
+            key += "|IOOpt"
+        return self._d.get("reserved", {}).get(key) if key else None
+
+    def rds_backup_monthly(self, gb: float) -> float:
+        price = self._d.get("rds_backup_gb_month")
+        if price is None:
+            self.used_static_fallback = True
+            return self._static().rds_backup_monthly(gb)
+        return round(price * gb, 2)
+
     def extended_support_hourly(self, engine: str, rate_key: str, serverless: bool = False) -> float | None:
         """RDS Extended Support price per vCPU-hour (per ACU-hour when serverless)."""
         mapped = ENGINE_MAP.get(engine or "")
@@ -328,6 +344,9 @@ class PriceList:
 
             key = "|".join([cls, pl_engine, edition or "", a.get("licenseModel", ""), deployment])
             self._d["instances"].setdefault(key, price)
+            ri = _ri_1yr_no_upfront(rec)
+            if ri:
+                self._d.setdefault("reserved", {}).setdefault(key, ri)
             self._d["hardware"].setdefault(cls, {
                 "vcpu":        _int(a.get("vcpu")),
                 "memory_gib":  _gib(a.get("memory")),
@@ -409,6 +428,8 @@ class PriceList:
                     continue
                 if usage.endswith("Aurora:StorageIOUsage"):
                     au["io_per_million"] = price * (1e6 if price < 1e-3 else 1)   # per request -> per million
+                elif usage.endswith("RDS:ChargedBackupUsage") or usage.endswith("ChargedBackupUsage"):
+                    self._d["rds_backup_gb_month"] = price
                 elif usage.endswith("Aurora:BackupUsage"):
                     au["backup_gb_month"] = price
                 elif usage.endswith("Aurora:BacktrackUsage"):
@@ -490,3 +511,22 @@ def _gib(v) -> float:
         return float(str(v).split()[0].replace(",", ""))
     except (TypeError, ValueError, IndexError):
         return 0.0
+
+
+def _ri_1yr_no_upfront(rec: dict) -> float | None:
+    """Effective hourly price of the 1-year, No Upfront, standard Reserved term (None if absent)."""
+    for term in (rec.get("terms", {}).get("Reserved") or {}).values():
+        ta = term.get("termAttributes", {})
+        if ta.get("LeaseContractLength") != "1yr" or ta.get("PurchaseOption") != "No Upfront":
+            continue
+        if ta.get("OfferingClass", "standard") != "standard":
+            continue
+        for dim in term.get("priceDimensions", {}).values():
+            if dim.get("unit") in ("Hrs", "Hours"):
+                try:
+                    v = float(dim["pricePerUnit"]["USD"])
+                except (KeyError, ValueError):
+                    continue
+                if v > 0:
+                    return v
+    return None

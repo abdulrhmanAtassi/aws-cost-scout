@@ -31,7 +31,7 @@ COMPONENT = {
     "R4": "storage", "R5": "storage",
     "A2": "instance", "A4": "instance", "A5": "storage",
     "A6": "instance", "A7": "backup", "A8": "instance",
-    "R9": "support",                       # engine upgrade: separate from class/storage changes
+    "R9": "support", "R11": "backup", "R12": "commitment",                       # engine upgrade: separate from class/storage changes
 }
 
 

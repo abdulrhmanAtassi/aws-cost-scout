@@ -95,3 +95,11 @@ class StaticPrices:
             return None
         from aws_cost_scout.pricing.engine_support import STATIC_RATE
         return STATIC_RATE[rate_key]
+
+    def rds_backup_monthly(self, gb: float) -> float:
+        """RDS backup / manual snapshot storage beyond the free allowance: $0.095 per GB-month (us-east-1)."""
+        return round(0.095 * gb, 2)
+
+    def reserved_hourly(self, instance_class, engine, multi_az, io_optimized=False):
+        """No static RI table: commitments fall back to the Database Savings Plan figure."""
+        return None

@@ -306,5 +306,48 @@
       "PerformanceInsightsEnabled": false,
       "PubliclyAccessible": false
     }
+  ],
+  "DBClusterSnapshots": [
+    {
+      "DBClusterSnapshotIdentifier": "aurora-prod-orders-pre-v3-test",
+      "DBClusterIdentifier": "aurora-prod-orders",
+      "SnapshotCreateTime": "2025-08-10T01:00:00Z",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "5.7.mysql_aurora.2.11.5",
+      "AllocatedStorage": 280,
+      "Status": "available",
+      "SnapshotType": "manual",
+      "DBClusterSnapshotArn": "arn:aws:rds:us-east-1:000000000000:cluster-snapshot:aurora-prod-orders-pre-v3-test",
+      "TagList": []
+    },
+    {
+      "DBClusterSnapshotIdentifier": "aurora-legacy-analytics-final",
+      "DBClusterIdentifier": "aurora-legacy-analytics",
+      "SnapshotCreateTime": "2024-11-30T05:00:00Z",
+      "Engine": "aurora-postgresql",
+      "EngineVersion": "13.12",
+      "AllocatedStorage": 1200,
+      "Status": "available",
+      "SnapshotType": "manual",
+      "DBClusterSnapshotArn": "arn:aws:rds:us-east-1:000000000000:cluster-snapshot:aurora-legacy-analytics-final",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        }
+      ]
+    },
+    {
+      "DBClusterSnapshotIdentifier": "aurora-qa-batch-yesterday",
+      "DBClusterIdentifier": "aurora-qa-batch",
+      "SnapshotCreateTime": "2026-11-30T01:00:00Z",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "8.0.mysql_aurora.3.08.0",
+      "AllocatedStorage": 80,
+      "Status": "available",
+      "SnapshotType": "manual",
+      "DBClusterSnapshotArn": "arn:aws:rds:us-east-1:000000000000:cluster-snapshot:aurora-qa-batch-yesterday",
+      "TagList": []
+    }
   ]
 }

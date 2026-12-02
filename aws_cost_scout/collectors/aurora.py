@@ -46,6 +46,7 @@ class AuroraCollector(BaseCollector):
         if self.use_mock:
             data = self._load_mock("aurora_clusters.json")
             clusters, instances = data["DBClusters"], data["DBInstances"]
+            snapshots = data.get("DBClusterSnapshots", [])
         else:
             self._require_session()
             rds = self.session.client("rds")
@@ -54,6 +55,9 @@ class AuroraCollector(BaseCollector):
                 clusters.extend(page["DBClusters"])
             for page in rds.get_paginator("describe_db_instances").paginate():
                 instances.extend(page["DBInstances"])
+            snapshots = []
+            for page in rds.get_paginator("describe_db_cluster_snapshots").paginate(SnapshotType="manual"):
+                snapshots.extend(page["DBClusterSnapshots"])
 
         clusters = [c for c in clusters if c.get("Engine", "").startswith(AURORA_ENGINES)]
         by_id = {c["DBClusterIdentifier"]: c for c in clusters}
@@ -67,7 +71,32 @@ class AuroraCollector(BaseCollector):
             cid = i.get("DBClusterIdentifier")
             if cid in by_id and i.get("Engine", "").startswith(AURORA_ENGINES):
                 out.append(self._instance_to_resource(i, by_id[cid], cluster_res[cid]))
+        for x in snapshots:
+            if x.get("Engine", "").startswith(AURORA_ENGINES):
+                out.append(self._snapshot_to_resource(x, cluster_res))
         return out
+
+    def _snapshot_to_resource(self, x: dict, cluster_res: dict) -> Resource:
+        """Manual cluster snapshot (A7). No parent_arn: it is not a cluster member."""
+        sid = x["DBClusterSnapshotIdentifier"]
+        cl = cluster_res.get(x.get("DBClusterIdentifier"))
+        return Resource(
+            arn=x.get("DBClusterSnapshotArn", f"arn:aws:rds:{self.region}:000000000000:cluster-snapshot:{sid}"),
+            id=sid, service="aurora", resource_type="cluster-snapshot", region=self.region,
+            status=x.get("Status", "available"),
+            created_at=_parse_time(x.get("SnapshotCreateTime")),
+            config={
+                "snapshot_type":        x.get("SnapshotType", "manual"),
+                "source_cluster":       x.get("DBClusterIdentifier"),
+                "source_exists":        cl is not None,
+                "source_arn":           cl.arn if cl else None,
+                "source_retention_days": cl.config.get("backup_retention_days") if cl else None,
+                "engine":               x.get("Engine"),
+                "engine_version":       x.get("EngineVersion"),
+                "allocated_storage_gb": x.get("AllocatedStorage", 0),   # cluster volume when taken (= billed size)
+            },
+            tags=_tags(x),
+        )
 
     def _cluster_to_resource(self, c: dict) -> Resource:
         cid = c["DBClusterIdentifier"]
@@ -139,6 +168,8 @@ class AuroraCollector(BaseCollector):
 
     def metric_specs(self, res: Resource) -> list[MetricSpec]:
         ns, W, P = "AWS/RDS", WINDOW_DAYS, PERIOD_S
+        if res.resource_type not in ("cluster", "instance"):
+            return []                          # snapshots: configuration only
 
         if res.resource_type == "cluster":
             d = (("DBClusterIdentifier", res.id),)

@@ -81,3 +81,26 @@ def test_a8_supported_aurora_version_is_fine():
 
 def test_a8_idle_cluster_is_left_to_a1():
     assert _a8("5.7.mysql_aurora.2.11.5", conn_max=0.0) is None
+
+
+def _cluster_snap(created, retention=7, exists=True):
+    from datetime import datetime, timezone
+    res = resource("cs-1", rtype="cluster-snapshot", service="aurora",
+                   config={"snapshot_type": "manual", "source_cluster": "c", "source_exists": exists,
+                           "source_retention_days": retention, "allocated_storage_gb": 1000,
+                           "engine": "aurora-mysql", "engine_version": "3.08"})
+    res.created_at = datetime.fromisoformat(created).replace(tzinfo=timezone.utc)
+    os.environ["COST_SCOUT_TODAY"] = "2026-12-02"
+    try:
+        return a7_backup_backtrack(res, {}, PRICES, {"by_arn": {}, "aggs": {}, "members": {}})
+    finally:
+        os.environ.pop("COST_SCOUT_TODAY", None)
+
+
+def test_a7_old_cluster_snapshot_is_billed_at_full_size():
+    f = _cluster_snap("2025-06-01")
+    assert f.rule_id == "A7" and f.savings_monthly == round(0.021 * 1000, 2)
+
+
+def test_a7_recent_cluster_snapshot_is_free():
+    assert _cluster_snap("2026-11-25") is None

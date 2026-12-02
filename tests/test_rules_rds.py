@@ -4,7 +4,7 @@ import os
 
 from aws_cost_scout.models import Finding, InsufficientData
 from aws_cost_scout.pricing.static import StaticPrices
-from aws_cost_scout.rules.rds import r1_idle_instance, r7_multi_az_nonprod, r9_extended_support
+from aws_cost_scout.rules.rds import r1_idle_instance, r7_multi_az_nonprod, r9_extended_support, r11_backup_snapshots
 from tests.helpers import agg, resource
 
 PRICES = StaticPrices()
@@ -90,3 +90,35 @@ def test_r9_supported_version_is_fine():
 def test_r9_disabled_lifecycle_means_forced_upgrade_not_charge():
     f = _r9("8.0.35", engine_lifecycle_support="open-source-rds-extended-support-disabled")
     assert f.savings_monthly is None and "automatic" in f.title.lower()
+
+
+def _snap(created, *, free=1000, manual=2000, size=500, exists=False, tags=None):
+    os.environ["COST_SCOUT_TODAY"] = "2026-12-02"
+    try:
+        res = resource("snap-1", rtype="snapshot", age_days=0, tags=tags,
+                       config={"snapshot_type": "manual", "source_instance": "gone", "source_exists": exists,
+                               "allocated_storage_gb": size, "region_free_backup_gb": free,
+                               "region_manual_snapshot_gb": manual, "engine": "mysql", "engine_version": "8.0"})
+        from datetime import datetime, timezone
+        res.created_at = datetime.fromisoformat(created).replace(tzinfo=timezone.utc)
+        return r11_backup_snapshots(res, {}, PRICES)
+    finally:
+        os.environ.pop("COST_SCOUT_TODAY", None)
+
+
+def test_r11_old_snapshot_billed_share():
+    f = _snap("2025-01-01")
+    assert f.rule_id == "R11" and f.component == "snapshot"
+    assert f.savings_monthly == round(0.095 * 500 * 0.5, 2)     # half of the snapshot storage is above the allowance
+
+
+def test_r11_skips_recent_free_and_compliance_snapshots():
+    assert _snap("2026-11-01") is None                           # < 90 days
+    assert _snap("2025-01-01", free=3000) is None               # inside the free allowance
+    assert _snap("2025-01-01", tags={"legal-hold": "yes"}) is None
+
+
+def test_r11_retention_on_dev_instance_is_a_warning():
+    res = resource("dev-db", config={**CFG, "backup_retention_days": 14}, tags={"Environment": "dev"})
+    f = r11_backup_snapshots(res, {}, PRICES)
+    assert f.savings_monthly is None and f.component == "backup"

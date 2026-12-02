@@ -13,6 +13,7 @@ Steps:
   5. Rules            rules/rds.py           -> Finding / InsufficientData / OK
   6. Findings detail  evidence, action, savings
   7. De-duplicate      engine/dedupe.py       -> one answer per resource, honest total
+  8. Commitments       engine/commitments.py  -> R12, account-wide, after de-duplication
 """
 
 import argparse
@@ -27,6 +28,8 @@ from aws_cost_scout.pricing.static import StaticPrices
 from aws_cost_scout.rules.common import classify_env, observed_days
 from aws_cost_scout.rules.rds import evaluate, RDS_RULES
 from aws_cost_scout.engine.dedupe import dedupe_all, total_savings
+from aws_cost_scout.collectors.commitments import collect_commitments
+from aws_cost_scout.engine.commitments import apply_commitments
 
 LINE = "─" * 100
 
@@ -59,13 +62,21 @@ def main():
     # ------------------------------------------------------------------
     step(1, "Inventory", "rds:DescribeDBInstances → one Resource per DB instance (Aurora/DocDB skipped)", args.pause)
     c = RDSCollector(session=session, use_mock=not args.live, region=args.region)
-    resources = c.collect()
+    everything = c.collect()
+    resources = [r for r in everything if r.resource_type == "instance"]
+    snapshots = [r for r in everything if r.resource_type == "snapshot"]
     print(f" {'Instance':26}{'Class':15}{'Engine':10}{'Status':11}{'Multi-AZ':9}{'Storage':14}{'Env':8}{'Replica of'}")
     for r in resources:
         cf = r.config
         print(f" {r.id:26}{cf['instance_class']:15}{cf['engine']:10}{r.status:11}{str(cf['multi_az']):9}"
               f"{str(cf['allocated_storage_gb']) + ' GiB ' + str(cf['storage_type']):14}{classify_env(r):8}{cf.get('replica_source') or '—'}")
-    print(f"\n → {len(resources)} resources")
+    print(f"\n Manual snapshots (rds:DescribeDBSnapshots, SnapshotType=manual):")
+    for r in snapshots:
+        cf = r.config
+        print(f"   {r.id:36}{str(cf['allocated_storage_gb']) + ' GiB':10} taken {r.created_at.date()}   "
+              f"source {cf['source_instance']} ({'exists' if cf['source_exists'] else 'deleted'})"
+              + (f"   tags {r.tags}" if r.tags else ""))
+    print(f"\n → {len(resources)} instances, {len(snapshots)} manual snapshots")
 
     # ------------------------------------------------------------------
     step(2, "Metric shopping list", "metric_specs() → which CloudWatch metrics to fetch, statistic, period, window", args.pause)
@@ -113,8 +124,8 @@ def main():
         prices = StaticPrices()
     names = ", ".join(f.__name__.split("_")[0].upper() for f in RDS_RULES)
     step(5, "Rules", f"each rule → None (OK) | InsufficientData | Finding   ·   rules: {names}\n pricing: {prices.basis}", args.pause)
-    results = {r.arn: evaluate(r, aggs.get(r.arn, {}), prices) for r in resources}
-    for r in resources:
+    results = {r.arn: evaluate(r, aggs.get(r.arn, {}), prices) for r in resources + snapshots}
+    for r in resources + snapshots:
         out = results[r.arn]
         if not out:
             print(f" {r.id:26} OK — no waste found")
@@ -126,7 +137,7 @@ def main():
 
     # ------------------------------------------------------------------
     step(6, "Findings in detail", "every finding carries its evidence (observed value vs limit), action and savings", args.pause)
-    findings = [x for out in results.values() for x in out if isinstance(x, Finding)]
+    findings = [x for out in results.values() for x in out if isinstance(x, Finding)]  # before R12
     for f in findings:
         print(f"\n ▶ {f.rule_id} · {f.title} · {f.resource_id}")
         print(f"   severity {f.severity} · confidence {f.confidence} · window {f.window_days} d · {f.provenance}")
@@ -141,7 +152,7 @@ def main():
 
     # ------------------------------------------------------------------
     step(7, "De-duplicate", "one answer per resource: delete beats everything; one instance change + one storage change", args.pause)
-    deduped = dedupe_all(resources, results)
+    deduped = dedupe_all(resources + snapshots, results)
     for rr in deduped:
         line = f" {rr.resource.id:26}"
         if not (rr.kept or rr.performance or rr.alternatives):
@@ -155,12 +166,26 @@ def main():
             print(f" {'':26}  perf: {f.rule_id} {f.title}")
 
     # ------------------------------------------------------------------
+    step(8, "Commitments (R12)", "account-wide, after de-duplication: steady prod instances with no open change, "
+         "minus existing Reserved Instances (size-flexible)", args.pause)
+    owned = collect_commitments(session=session, use_mock=not args.live, region=args.region)
+    print(f" Reserved Instances owned: " + (", ".join(f"{x['count']}x {x['instance_class']} {x['engine']}"
+          f"{' Multi-AZ' if x['multi_az'] else ''}" for x in owned['reserved']) or "none"))
+    cm = apply_commitments(deduped, aggs, prices, owned, {r.arn: r for r in resources})
+    for rr in deduped:
+        for f in rr.kept:
+            if f.component == "commitment":
+                print(f" {rr.resource.id:26} R12 ${f.savings_monthly:.2f}/mo · covered {f.evidence['Covered by RIs'][0]}")
+                print(f" {'':26} {f.action}")
+    print(f" Waiting for open changes first: " + (", ".join(f"{k} ({v})" for k, v in cm['skipped_for_open_changes'].items()) or "—"))
+    print(f" Suggested Database Savings Plan: ~${cm['suggested_commitment_per_hour']:.3f}/hour (1 year, no upfront)")
+
     print(f"\n{LINE}\n SUMMARY\n{LINE}")
     raw_total = sum(f.savings_monthly or 0 for f in findings)
     total = total_savings(deduped)
     by_rule = Counter(f.rule_id for f in findings)
     insufficient = sum(1 for out in results.values() for x in out if isinstance(x, InsufficientData))
-    print(f" Resources scanned   : {len(resources)}")
+    print(f" Resources scanned   : {len(resources)} instances + {len(snapshots)} snapshots")
     print(f" Findings            : {len(findings)}  ({', '.join(f'{k}×{v}' for k, v in sorted(by_rule.items())) or '—'})")
     print(f" Not evaluated       : {insufficient}")
     print(f" Sum of all findings : ${raw_total:,.2f}/month  (double-counts overlapping findings)")

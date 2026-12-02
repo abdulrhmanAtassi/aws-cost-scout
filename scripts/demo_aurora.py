@@ -60,7 +60,9 @@ def main():
     # ------------------------------------------------------------------
     step(1, "Inventory", "rds:DescribeDBClusters + DescribeDBInstances → a cluster Resource and one Resource per member", args.pause)
     c = AuroraCollector(session=session, use_mock=mock, region=args.region)
-    resources = c.collect()
+    everything = c.collect()
+    resources = [r for r in everything if r.resource_type in ("cluster", "instance")]
+    snapshots = [r for r in everything if r.resource_type == "cluster-snapshot"]
     clusters = [r for r in resources if r.resource_type == "cluster"]
     members = {}
     for r in resources:
@@ -79,7 +81,12 @@ def main():
             mc = m.config
             role = "writer" if mc.get("writer") else f"reader (tier {mc.get('promotion_tier')})"
             print(f"     └ {m.id:24}{mc['instance_class']:18}{role}")
-    print(f"\n → {len(clusters)} clusters, {len(resources) - len(clusters)} member instances")
+    print("\n Manual cluster snapshots (rds:DescribeDBClusterSnapshots):")
+    for r in snapshots:
+        cf = r.config
+        print(f"   {r.id:36}{str(cf['allocated_storage_gb']) + ' GiB':10} taken {r.created_at.date()}   "
+              f"source {cf['source_cluster']} ({'exists' if cf['source_exists'] else 'deleted'})")
+    print(f"\n → {len(clusters)} clusters, {len(resources) - len(clusters)} member instances, {len(snapshots)} snapshots")
 
     # ------------------------------------------------------------------
     step(2, "Metric shopping list", "cluster metrics (volume, I/O, backup) + instance metrics (CPU, memory, cache, ACU…)", args.pause)
@@ -128,8 +135,8 @@ def main():
     names = ", ".join(f.__name__.split("_")[0].upper() for f in AURORA_RULES)
     step(5, "Rules", f"each rule sees the resource AND its cluster (ctx)   ·   rules: {names}\n pricing: {prices.basis}", args.pause)
     ctx = {"by_arn": {r.arn: r for r in resources}, "aggs": aggs, "members": members}
-    results = {r.arn: evaluate(r, aggs.get(r.arn, {}), prices, ctx) for r in resources}
-    for r in resources:
+    results = {r.arn: evaluate(r, aggs.get(r.arn, {}), prices, ctx) for r in resources + snapshots}
+    for r in resources + snapshots:
         out = results[r.arn]
         if not out:
             print(f" {r.resource_type:8} {r.id:24} OK — no waste found")
@@ -155,7 +162,7 @@ def main():
 
     # ------------------------------------------------------------------
     step(7, "De-duplicate", "delete beats everything; then one instance, one storage and one backup change per resource", args.pause)
-    deduped = dedupe_all(resources, results)
+    deduped = dedupe_all(resources + snapshots, results)
     for rr in deduped:
         line = f" {rr.resource.resource_type:8} {rr.resource.id:24}"
         if not (rr.kept or rr.performance or rr.alternatives):
@@ -174,7 +181,13 @@ def main():
     print(f" Clusters / members  : {len(clusters)} / {len(resources) - len(clusters)}")
     print(f" Findings            : {len(findings)}  ({', '.join(f'{k}×{v}' for k, v in sorted(by_rule.items())) or '—'})")
     print(f" Aurora savings      : ${total:,.2f}/month  (${total * 12:,.2f}/year)")
-    print(f" RDS + Aurora        : ${both.total_savings:,.2f}/month  (${both.total_savings * 12:,.2f}/year)")
+    print(f" RDS + Aurora        : ${both.total_savings:,.2f}/month  (${both.total_savings * 12:,.2f}/year)"
+          "  incl. account-wide commitments (R12 / A8)")
+    if both.commitments:
+        cm = both.commitments
+        print(f" Commitments         : {cm['findings']} steady instances uncovered · suggested Database Savings Plan "
+              f"~${cm['suggested_commitment_per_hour']:.3f}/hour · waiting on open changes: "
+              f"{', '.join(cm['skipped_for_open_changes']) or '—'}")
     print()
 
 

@@ -7,7 +7,7 @@ Each rule: rule(resource, agg, prices) -> None | InsufficientData | Finding
   - agg      : {"Metric:Statistic": MetricAggregate} for this resource
   - prices   : object with instance_monthly() / storage_monthly() and .basis
 
-Implemented: R1–R10.  Planned: R11 (snapshots), R12 (commitments).
+Implemented: R1–R11 (R12 runs account-wide in engine/commitments.py).
 """
 
 from __future__ import annotations
@@ -1081,20 +1081,119 @@ def r9_extended_support(res: Resource, agg: Agg, prices) -> Finding | None:
 
 
 # ----------------------------------------------------------------------
+# R11 — Backup / snapshot waste  (doc section 7, R11)
+# ----------------------------------------------------------------------
+
+R11_SNAPSHOT_AGE_DAYS = 90          # [Convention] manual snapshots older than 90 days (doc R11)
+R11_RETENTION_NONPROD = 7           # [Convention] automated backup retention > 7 days on dev/test
+KEEP_TAG_KEYS = ("retention", "retain", "keep", "legal-hold", "compliance")
+
+
+def _kept_on_purpose(res: Resource) -> str | None:
+    """A tag that says the snapshot is kept deliberately (compliance, legal hold)."""
+    for k, v in res.tags.items():
+        if k.lower() in KEEP_TAG_KEYS:
+            return f"{k}={v}"
+    return None
+
+
+def r11_backup_snapshots(res: Resource, agg: Agg, prices) -> Finding | None:
+    """
+    Snapshot resource: manual snapshot older than 90 days that is billed (the
+    Region's manual snapshots exceed the free allowance = provisioned storage).
+    Instance resource: automated backup retention > 7 days on a dev/test instance.
+    """
+    from aws_cost_scout.pricing.engine_support import today
+    c = res.config
+    if is_ignored(res):
+        return None
+
+    if res.resource_type == "snapshot":
+        if c.get("snapshot_type") != "manual" or res.status != "available" or res.created_at is None:
+            return None
+        if _kept_on_purpose(res):
+            return None                      # compliance / legal hold: not waste
+        age = (today() - res.created_at.date()).days
+        if age <= R11_SNAPSHOT_AGE_DAYS:
+            return None
+        size = c.get("allocated_storage_gb") or 0
+        free, manual = c.get("region_free_backup_gb") or 0, c.get("region_manual_snapshot_gb") or 0
+        # AWS spreads the free allowance evenly over all snapshot storage (same % free on each snapshot)
+        billed_share = max(0.0, (manual - free) / manual) if manual else 0.0
+        if billed_share <= 0 or size <= 0:
+            return None                      # inside the free allowance: costs nothing today
+        savings = round(prices.rds_backup_monthly(size) * billed_share, 2)
+        orphan = not c.get("source_exists")
+        constraints = [
+            "Size = the source's allocated storage at snapshot time: an upper bound (snapshots hold used blocks only)",
+            "Automated backups also use the free allowance, so the real billed share can be higher",
+            "Deleting a snapshot is permanent: export it to S3 first if it must be kept for compliance",
+        ]
+        if getattr(prices, "used_static_fallback", False):
+            constraints.append("Backup storage price from the static table (us-east-1): refresh the price fixture")
+        return Finding(
+            rule_id="R11", arn=res.arn, resource_id=res.id,
+            title="Old manual snapshot" + (" of a deleted instance" if orphan else ""),
+            severity="MEDIUM" if (orphan or savings >= 20) else "LOW", confidence="MEDIUM",
+            evidence={
+                "Source instance":  (f"{c.get('source_instance')} ({'deleted' if orphan else 'exists'})", "—"),
+                "Age":              (f"{age} days (taken {res.created_at.date()})", f"> {R11_SNAPSHOT_AGE_DAYS} days"),
+                "Size":             (f"{size:,} GiB ({c.get('engine')} {c.get('engine_version')})", "—"),
+                "Region backup allowance": (f"{free:,} GiB free vs {manual:,} GiB of manual snapshots", "within allowance = free"),
+                "Billed share":     (f"{billed_share:.0%}", "> 0%"),
+                "Keep tag":         ("none", "retention / legal-hold tag skips the snapshot"),
+            },
+            window_days=0,
+            provenance="[AWS] backup storage free up to 100% of provisioned storage per Region, beyond that "
+                       "per GB-month, allowance spread evenly over snapshots; [Convention] > 90 days (doc R11)",
+            action=("Delete the snapshot (rds delete-db-snapshot). If it must be kept, export it to S3 "
+                    "(snapshot export, Parquet) and delete the RDS copy."),
+            savings_monthly=savings, pricing_basis=prices.basis, constraints=constraints,
+            component="snapshot",
+        )
+
+    if res.resource_type != "instance" or res.status != "available":
+        return None
+    ret = int(c.get("backup_retention_days") or 0)
+    if classify_env(res) != "nonprod" or ret <= R11_RETENTION_NONPROD:
+        return None
+    return Finding(
+        rule_id="R11", arn=res.arn, resource_id=res.id, title="Long backup retention on a non-production instance",
+        severity="LOW", confidence="HIGH",
+        evidence={
+            "Backup retention": (f"{ret} days", f"<= {R11_RETENTION_NONPROD} on dev/test"),
+            "Environment":      (classify_env(res), "nonprod"),
+        },
+        window_days=0,
+        provenance="[Convention] retention > 7 days on dev/test (doc R11); RDS publishes no per-instance "
+                   "backup-storage metric, so the saving needs Cost Explorer (ChargedBackupUsage)",
+        action=f"ModifyDBInstance --backup-retention-period {R11_RETENTION_NONPROD}.",
+        savings_monthly=None, pricing_basis=prices.basis,
+        constraints=["Only billed if the Region's backups exceed the free allowance; check ChargedBackupUsage in Cost Explorer"],
+        component="backup",
+    )
+
+
+# ----------------------------------------------------------------------
 # registry
 # ----------------------------------------------------------------------
 
 RDS_RULES = [r1_idle_instance, r2_overprovisioned, r3_burstable_fit, r4_overallocated_storage,
              r5_storage_type_mismatch, r6_idle_replica, r7_multi_az_nonprod, r8_newer_generation,
-             r9_extended_support, r10_stopped_instance]
+             r9_extended_support, r10_stopped_instance,
+             r11_backup_snapshots]
 
 
 def evaluate(res: Resource, agg: Agg, prices) -> list[Finding | InsufficientData]:
     """Run every RDS rule on one instance; drop the None results."""
-    if res.resource_type != "instance":
+    if res.resource_type == "snapshot":
+        rules = [r11_backup_snapshots]         # snapshots only have configuration
+    elif res.resource_type == "instance":
+        rules = RDS_RULES
+    else:
         return []
     results = []
-    for rule in RDS_RULES:
+    for rule in rules:
         prices.used_static_fallback = False      # the flag reports only this rule's own price lookups
         results.append(rule(res, agg, prices))
     return [r for r in results if r is not None]
@@ -1137,14 +1236,13 @@ RULE_CATALOG = [
      "window": "30", "basis": "AWS + Conv.", "action": "Final snapshot, then delete"},
     {"id": "R11", "name": "Backup / snapshot waste",
      "checks": "Old manual snapshots, long retention on dev/test, backup above the free allowance",
-     "window": "config + 30", "basis": "AWS + Conv.", "action": "Delete snapshots, lower retention",
-     "needs": "collect_snapshots()"},
+     "window": "config", "basis": "AWS + Conv.", "action": "Delete / export snapshots, lower retention"},
     {"id": "R12", "name": "Commitments",
      "checks": "Steady On-Demand usage with no open R1/R2/R8 finding and no coverage",
-     "window": "30 / 60", "basis": "AWS + FinOps", "action": "Reserved instance or Database Savings Plan",
-     "needs": "collect_reserved() + Cost Explorer"},
+     "window": "30", "basis": "AWS + FinOps", "action": "Reserved instance or Database Savings Plan (account-wide)"},
 ]
 
 _IMPLEMENTED = {f.__name__.split("_")[0].upper() for f in RDS_RULES}
+_IMPLEMENTED.add("R12")                     # account-level step: engine/commitments.py
 for _r in RULE_CATALOG:
     _r["implemented"] = _r["id"] in _IMPLEMENTED

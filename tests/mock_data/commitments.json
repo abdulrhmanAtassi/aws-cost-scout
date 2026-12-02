@@ -1,0 +1,35 @@
+{
+  "ReservedDBInstances": [
+    {
+      "ReservedDBInstanceId": "ri-pg-m6g-large",
+      "DBInstanceClass": "db.m6g.large",
+      "ProductDescription": "postgresql",
+      "MultiAZ": false,
+      "DBInstanceCount": 1,
+      "State": "active",
+      "OfferingType": "No Upfront",
+      "StartTime": "2026-03-01T00:00:00Z"
+    },
+    {
+      "ReservedDBInstanceId": "ri-aurora-r6g-large",
+      "DBInstanceClass": "db.r6g.large",
+      "ProductDescription": "aurora-mysql",
+      "MultiAZ": false,
+      "DBInstanceCount": 1,
+      "State": "active",
+      "OfferingType": "No Upfront",
+      "StartTime": "2026-05-01T00:00:00Z"
+    },
+    {
+      "ReservedDBInstanceId": "ri-expired-m5",
+      "DBInstanceClass": "db.m5.large",
+      "ProductDescription": "mysql",
+      "MultiAZ": true,
+      "DBInstanceCount": 1,
+      "State": "retired",
+      "OfferingType": "No Upfront",
+      "StartTime": "2024-06-01T00:00:00Z"
+    }
+  ],
+  "savingsPlans": []
+}

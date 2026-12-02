@@ -9,7 +9,7 @@ resource and aggregate of the scan:
     ctx = {"by_arn": {arn: Resource}, "aggs": {arn: {key: MetricAggregate}},
            "members": {cluster_arn: [member Resources]}}
 
-Implemented: A1–A8 (A8 = generation + Extended Support; commitments not yet).
+Implemented: A1–A8 (A8 commitments run account-wide in engine/commitments.py).
 """
 
 from __future__ import annotations
@@ -647,8 +647,57 @@ BK_USED, SNAP, BACKTRACK = ("BackupRetentionPeriodStorageUsed:Maximum", "Snapsho
                             "BacktrackChangeRecordsStored:Maximum")
 
 
+A7_SNAPSHOT_AGE_DAYS = 90     # [Convention] manual cluster snapshots older than 90 days (doc A7)
+
+
+def _a7_snapshot(res: Resource, prices) -> Finding | None:
+    """
+    Manual Aurora cluster snapshot older than 90 days. Aurora bills manual
+    snapshots once they are older than the cluster's backup retention period,
+    at the cluster volume size when taken (AWS), so the size is the billed size.
+    """
+    from aws_cost_scout.pricing.engine_support import today
+    c = res.config
+    if c.get("snapshot_type") != "manual" or res.status != "available" or res.created_at is None:
+        return None
+    if any(k.lower() in ("retention", "retain", "keep", "legal-hold", "compliance") for k in res.tags):
+        return None
+    age = (today() - res.created_at.date()).days
+    retention = c.get("source_retention_days") or 0
+    if age <= max(A7_SNAPSHOT_AGE_DAYS, retention):
+        return None
+    size = c.get("allocated_storage_gb") or 0
+    savings = prices.aurora_backup_monthly(size)
+    if not savings:
+        return None
+    orphan = not c.get("source_exists")
+    return Finding(
+        rule_id="A7", arn=res.arn, resource_id=res.id,
+        title="Old manual cluster snapshot" + (" of a deleted cluster" if orphan else ""),
+        severity="MEDIUM" if (orphan or savings >= 20) else "LOW", confidence="HIGH",
+        evidence={
+            "Source cluster": (f"{c.get('source_cluster')} ({'deleted' if orphan else 'exists'})", "—"),
+            "Age":            (f"{age} days (taken {res.created_at.date()})", f"> {A7_SNAPSHOT_AGE_DAYS} days"),
+            "Size (billed)":  (f"{size:,} GiB ({c.get('engine')} {c.get('engine_version')})", "—"),
+            "Free while":     (f"younger than retention ({retention} days)" if not orphan else "never (cluster deleted)", "—"),
+        },
+        window_days=0,
+        provenance="[AWS] Aurora manual snapshots are billed per GB-month once older than the backup "
+                   "retention period, at the volume size when taken; [Convention] > 90 days (doc A7)",
+        action=("Delete the cluster snapshot (rds delete-db-cluster-snapshot). If it must be kept, "
+                "export it to S3 and delete the Aurora copy."),
+        savings_monthly=savings, pricing_basis=prices.basis,
+        constraints=["Deleting a snapshot is permanent: export to S3 first if it is needed for compliance",
+                     *(["Backup storage price from the static table (us-east-1): refresh the price fixture"]
+                       if getattr(prices, "used_static_fallback", False) else [])],
+        component="snapshot",
+    )
+
+
 def a7_backup_backtrack(res: Resource, agg: Agg, prices, ctx) -> Finding | InsufficientData | None:
     """Billed backup storage beyond the free allowance on dev/test, or backtrack enabled on dev/test."""
+    if res.resource_type == "cluster-snapshot":
+        return _a7_snapshot(res, prices)
     if res.resource_type != "cluster" or res.status != "available" or is_ignored(res):
         return None
     if classify_env(res) != "nonprod":
@@ -884,11 +933,11 @@ AURORA_RULE_CATALOG = [
      "checks": "Provisioned dev/test cluster with >= 50% of the time without connections or CPU p99/median >= 5",
      "window": "14 / 28", "basis": "Conv. (estimate)", "action": "Move to db.serverless, MinCapacity 0"},
     {"id": "A7", "name": "Backup / backtrack",
-     "checks": "Dev/test: billed backup with retention > 7 days, or backtrack enabled",
-     "window": "30", "basis": "AWS + Conv.", "action": "Lower retention, disable backtrack"},
+     "checks": "Manual cluster snapshots > 90 days (billed past retention); dev/test: retention > 7 days with billed backup, or backtrack on",
+     "window": "30", "basis": "AWS + Conv.", "action": "Delete / export snapshots, lower retention, disable backtrack"},
     {"id": "A8", "name": "Generation + Extended Support",
-     "checks": "R8 for members (cheaper newer class) and R9 (major version past standard support, per vCPU/ACU-hour); R12 part not yet",
-     "window": "config", "basis": "AWS + Conv.", "action": "Modify class / major-version upgrade"},
+     "checks": "R8 for members (cheaper newer class), R9 (major version past standard support) and R12 (steady members without RI / Savings Plan cover)",
+     "window": "config / 30", "basis": "AWS + Conv.", "action": "Modify class / major-version upgrade / buy commitment"},
 ]
 
 _IMPLEMENTED = {f.__name__.split("_")[0].upper() for f in AURORA_RULES}

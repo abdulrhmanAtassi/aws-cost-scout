@@ -73,12 +73,64 @@ class RDSCollector(BaseCollector):
             pager = self.session.client("rds").get_paginator("describe_db_instances")
             for page in pager.paginate():
                 raw.extend(page["DBInstances"])
-        return [self._to_resource(r) for r in raw
-                if not r.get("Engine", "").startswith(_SKIP_ENGINES)]
+        instances = [self._to_resource(r) for r in raw
+                     if not r.get("Engine", "").startswith(_SKIP_ENGINES)]
+        return instances + self.collect_snapshots(instances)
+
+    def collect_snapshots(self, instances: list[Resource]) -> list[Resource]:
+        """
+        Manual DB snapshots (rds:DescribeDBSnapshots, SnapshotType=manual) as
+        Resources of type "snapshot" for R11. Each one carries the Region's
+        free backup allowance (provisioned storage of live instances) and the
+        total manual snapshot storage, so R11 can work out the billed share.
+        """
+        if self.use_mock:
+            try:
+                raw = self._load_mock("rds_snapshots.json")["DBSnapshots"]
+            except FileNotFoundError:
+                raw = []
+        else:
+            self._require_session()
+            raw = []
+            pager = self.session.client("rds").get_paginator("describe_db_snapshots")
+            for page in pager.paginate(SnapshotType="manual"):
+                raw.extend(page["DBSnapshots"])
+        raw = [x for x in raw if not x.get("Engine", "").startswith(_SKIP_ENGINES)]
+        live = {r.id: r for r in instances}
+        free_gb = sum(r.config.get("allocated_storage_gb") or 0 for r in instances
+                      if r.status not in ("deleting", "deleted"))
+        manual_gb = sum(x.get("AllocatedStorage", 0) for x in raw if x.get("Status", "available") == "available")
+        out = []
+        for x in raw:
+            sid = x["DBSnapshotIdentifier"]
+            src = x.get("DBInstanceIdentifier")
+            out.append(Resource(
+                arn=x.get("DBSnapshotArn", f"arn:aws:rds:{self.region}:000000000000:snapshot:{sid}"),
+                id=sid, service="rds", resource_type="snapshot", region=self.region,
+                status=x.get("Status", "available"),
+                created_at=_parse_time(x.get("SnapshotCreateTime")),
+                config={
+                    "snapshot_type":        x.get("SnapshotType", "manual"),
+                    "source_instance":      src,
+                    "source_exists":        src in live,
+                    "source_arn":           live[src].arn if src in live else None,
+                    "engine":               x.get("Engine"),
+                    "engine_version":       x.get("EngineVersion"),
+                    "allocated_storage_gb": x.get("AllocatedStorage", 0),
+                    "storage_type":         x.get("StorageType"),
+                    "encrypted":            x.get("Encrypted", False),
+                    "region_free_backup_gb":   free_gb,     # 100% of provisioned storage is free (AWS)
+                    "region_manual_snapshot_gb": manual_gb,
+                },
+                tags={t["Key"]: t["Value"] for t in x.get("TagList", [])},
+            ))
+        return out
 
     
 
     def metric_specs(self, res: Resource) -> list[MetricSpec]:
+        if res.resource_type != "instance":
+            return []                          # snapshots: configuration only
         d = (("DBInstanceIdentifier", res.id),)
         W = 30  # R1 HIGH needs 30 d; R2/R4/R5 need 28 d; R10 needs 30 d
         specs = [
