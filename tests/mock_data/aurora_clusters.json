@@ -147,7 +147,7 @@
       "Status": "available",
       "ClusterCreateTime": "2024-02-10T08:00:00Z",
       "StorageType": "aurora",
-      "BackupRetentionPeriod": 7,
+      "BackupRetentionPeriod": 35,
       "BacktrackWindow": 0,
       "MultiAZ": false,
       "DeletionProtection": false,
@@ -166,6 +166,37 @@
         {
           "Key": "Team",
           "Value": "api"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "aurora-qa-batch",
+      "DBClusterArn": "arn:aws:rds:us-east-1:000000000000:cluster:aurora-qa-batch",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "8.0.mysql_aurora.3.08.0",
+      "EngineMode": "provisioned",
+      "Status": "available",
+      "ClusterCreateTime": "2024-04-01T08:00:00Z",
+      "StorageType": "aurora",
+      "BackupRetentionPeriod": 7,
+      "BacktrackWindow": 86400,
+      "MultiAZ": false,
+      "DeletionProtection": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "qa-batch-writer",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "test"
+        },
+        {
+          "Key": "Team",
+          "Value": "qa"
         }
       ]
     }
@@ -258,6 +289,19 @@
       "DBInstanceStatus": "available",
       "DBClusterIdentifier": "aurora-staging-api",
       "InstanceCreateTime": "2024-02-10T08:30:00Z",
+      "AvailabilityZone": "us-east-1a",
+      "PerformanceInsightsEnabled": false,
+      "PubliclyAccessible": false
+    },
+    {
+      "DBInstanceIdentifier": "qa-batch-writer",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:qa-batch-writer",
+      "DBInstanceClass": "db.r5.large",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "8.0.mysql_aurora.3.08.0",
+      "DBInstanceStatus": "available",
+      "DBClusterIdentifier": "aurora-qa-batch",
+      "InstanceCreateTime": "2024-04-01T08:30:00Z",
       "AvailabilityZone": "us-east-1a",
       "PerformanceInsightsEnabled": false,
       "PubliclyAccessible": false

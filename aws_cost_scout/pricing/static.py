@@ -31,6 +31,8 @@ AURORA = {
     "io_per_million":   0.20,                       # Standard only; I/O-Optimized has no I/O charge
     "acu_hour":         {"aurora": 0.12, "aurora-iopt1": 0.156},
     "iopt_instance_factor": 1.30,
+    "backup_gb_month":  0.021,                      # backup storage beyond the free allowance
+    "backtrack_per_million_hour": 0.012,            # change records stored, per million per hour
 }
 
 # storage type -> USD per GB-month, Single-AZ. Multi-AZ = 2x.
@@ -80,3 +82,9 @@ class StaticPrices:
 
     def acu_hourly(self, storage_type: str = "aurora") -> float:
         return AURORA["acu_hour"].get(storage_type, 0.12)
+
+    def aurora_backup_monthly(self, gb: float) -> float:
+        return round(AURORA["backup_gb_month"] * gb, 2)
+
+    def backtrack_monthly(self, million_records: float) -> float:
+        return round(AURORA["backtrack_per_million_hour"] * million_records * HOURS_PER_MONTH, 2)

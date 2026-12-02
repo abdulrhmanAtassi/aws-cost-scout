@@ -148,6 +148,20 @@ class PriceList:
             return self._static().acu_hourly(storage_type)
         return price
 
+    def aurora_backup_monthly(self, gb: float) -> float:
+        price = self._d.get("aurora", {}).get("backup_gb_month")
+        if price is None:
+            self.used_static_fallback = True
+            return self._static().aurora_backup_monthly(gb)
+        return round(price * gb, 2)
+
+    def backtrack_monthly(self, million_records: float) -> float:
+        price = self._d.get("aurora", {}).get("backtrack_per_million_hour")
+        if price is None:
+            self.used_static_fallback = True
+            return self._static().backtrack_monthly(million_records)
+        return round(price * million_records * HOURS_PER_MONTH, 2)
+
     def _static(self):
         from aws_cost_scout.pricing.static import StaticPrices
         return StaticPrices()
@@ -341,7 +355,7 @@ class PriceList:
             return
         au = self._d.setdefault("aurora", {})
         seen = set()
-        for family in ("System Operation", "ServerlessV2", "Aurora Serverless v2"):
+        for family in ("System Operation", "ServerlessV2", "Aurora Serverless v2", "Storage Snapshot"):
             for rec in self._products({"productFamily": family, "regionCode": self.region}):
                 a = rec["product"]["attributes"]
                 usage = a.get("usagetype", "")
@@ -351,6 +365,10 @@ class PriceList:
                     continue
                 if usage.endswith("Aurora:StorageIOUsage"):
                     au["io_per_million"] = price * (1e6 if price < 1e-3 else 1)   # per request -> per million
+                elif usage.endswith("Aurora:BackupUsage"):
+                    au["backup_gb_month"] = price
+                elif usage.endswith("Aurora:BacktrackUsage"):
+                    au["backtrack_per_million_hour"] = price * (1e6 if price < 1e-4 else 1)
                 elif "ServerlessV2" in usage:
                     au["acu_iopt" if "IOOptimized" in usage or "IO-Optimized" in usage else "acu"] = price
         self._d["aurora_usagetypes"] = sorted(seen)

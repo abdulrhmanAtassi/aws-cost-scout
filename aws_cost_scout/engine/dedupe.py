@@ -30,6 +30,7 @@ COMPONENT = {
     "R2": "instance", "R3": "instance", "R7": "instance", "R8": "instance",
     "R4": "storage", "R5": "storage",
     "A2": "instance", "A4": "instance", "A5": "storage",
+    "A6": "instance", "A7": "backup", "A8": "instance",
 }
 
 

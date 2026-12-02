@@ -148,7 +148,8 @@ AURORA_SCENARIO = {
     "aurora-dev-idle":      "c_idle",       # -> A1 idle cluster
     "aurora-sls-reporting": "c_low",
     "aurora-io-heavy":      "c_io_heavy",   # -> A5 Standard -> I/O-Optimized
-    "aurora-staging-api":   "c_normal",
+    "aurora-staging-api":   "c_backup",     # -> A7 35-day retention on staging, backup billed
+    "aurora-qa-batch":      "c_backtrack",  # -> A7 backtrack on a test cluster
     # member instances
     "orders-writer":   "a_busy",
     "orders-reader-1": "a_reader",
@@ -156,6 +157,7 @@ AURORA_SCENARIO = {
     "dev-idle-writer": "a_idle",            # -> A1 (every member idle)
     "reporting-sls-1": "a_sls_floor",       # -> A4 ACU floor too high / auto-pause unused
     "ioheavy-writer":  "a_busy",
+    "qa-batch-writer": "a_batch",        # -> A6 busy ~2 h a night, idle the rest
     "staging-api-writer": "a_oversized",   # -> A2 db.r6g.2xlarge using ~20% CPU, 15 of 64 GiB
 }
 
@@ -167,7 +169,12 @@ def aurora_value(metric, stat, scenario, hour, rnd):
 
     if scenario.startswith("c_"):                       # cluster-level metrics
         size, rd, wr = {"c_normal": (300, 40e3, 15e3), "c_idle": (20, 300, 200),
-                        "c_low": (50, 2e3, 1e3), "c_io_heavy": (500, 400e3, 150e3)}[scenario]
+                        "c_low": (50, 2e3, 1e3), "c_io_heavy": (500, 400e3, 150e3),
+                        "c_backup": (300, 30e3, 10e3), "c_backtrack": (80, 5e3, 3e3)}[scenario]
+        if scenario == "c_backup" and metric in ("TotalBackupStorageBilled", "BackupRetentionPeriodStorageUsed"):
+            return {"TotalBackupStorageBilled": 120 * GiB, "BackupRetentionPeriodStorageUsed": 420 * GiB}[metric]
+        if metric == "BacktrackChangeRecordsStored":
+            return 5e6 * j(0.9, 1.1)
         return {
             "VolumeBytesUsed": size * GiB,
             "VolumeReadIOPs":  rd * (0.4 + 0.6 * day) * j(0.9, 1.1),   # count per 5 minutes
@@ -189,6 +196,10 @@ def aurora_value(metric, stat, scenario, hour, rnd):
         "a_oversized": {"DatabaseConnections": round(5 + 35 * day + j(0, 4)), "CPUUtilization": 8 + 14 * day + j(0, 3),
                         "FreeableMemory": (52 - 3 * day) * GiB, "BufferCacheHitRatio": j(99.7, 99.95),
                         "Queries": 30 + 250 * day, "SelectThroughput": 25 + 200 * day},
+        "a_batch":  {"DatabaseConnections": round(8 + j(0, 4)) if 1 <= hour < 3 else 0,
+                     "CPUUtilization": 55 + j(0, 25) if 1 <= hour < 3 else j(1, 3),
+                     "FreeableMemory": (10.5 if 1 <= hour < 3 else 12.0) * GiB, "BufferCacheHitRatio": j(99.2, 99.8),
+                     "Queries": 400.0 if 1 <= hour < 3 else 0.1, "SelectThroughput": 300.0 if 1 <= hour < 3 else 0.0},
         "a_idle":   {"DatabaseConnections": 0, "CPUUtilization": j(1, 3),
                      "FreeableMemory": j(10, 11) * GiB, "BufferCacheHitRatio": j(99.9, 100),
                      "Queries": j(0.1, 0.3), "SelectThroughput": 0.0, "AuroraReplicaLag": j(10, 25)},

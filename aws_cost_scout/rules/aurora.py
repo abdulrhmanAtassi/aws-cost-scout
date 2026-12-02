@@ -9,7 +9,7 @@ resource and aggregate of the scan:
     ctx = {"by_arn": {arn: Resource}, "aggs": {arn: {key: MetricAggregate}},
            "members": {cluster_arn: [member Resources]}}
 
-Implemented: A1 idle cluster, A2 over-provisioned member, A3 surplus reader, A4 Serverless v2 range, A5 Standard vs I/O-Optimized.
+Implemented: A1–A8 (A8 = generation only; Extended Support and commitments not yet).
 """
 
 from __future__ import annotations
@@ -171,8 +171,8 @@ def a2_overprovisioned_member(res: Resource, agg: Agg, prices, ctx) -> Finding |
     if res.status != "available" or is_ignored(res) or not hasattr(prices, "hardware"):
         return None
     cluster = ctx["by_arn"].get(res.parent_arn)
-    if cluster is None:
-        return None
+    if cluster is None or a6_profile(cluster, ctx) is not None:
+        return None                          # Serverless v2 candidate: A6 replaces the instances
     cpu, mem, conn = agg.get(CPU), agg.get(MEM_FREE), agg.get(CONN)
     if not (cpu and mem and cpu.has_data and mem.has_data):
         return InsufficientData("A2", res.arn, res.id, "no CPU / FreeableMemory data")
@@ -545,11 +545,225 @@ def a5_storage_config(res: Resource, agg: Agg, prices, ctx) -> Finding | Insuffi
 
 
 # ----------------------------------------------------------------------
+# A6 — Provisioned cluster with intermittent load: Serverless v2 candidate  (doc section 8, A6)
+# ----------------------------------------------------------------------
+
+A6_MIN_DAYS, A6_HIGH_DAYS = 14, 28
+A6_IDLE_SHARE = 0.50          # >= 50% of the time with no connections  [Convention]
+A6_BURSTINESS = 5.0           # or CPU p99 / median >= 5               [Convention]
+
+
+def a6_profile(cluster: Resource, ctx) -> dict | None:
+    """Usage profile of a provisioned non-prod cluster, or None when A6 does not apply."""
+    if cluster.resource_type != "cluster" or classify_env(cluster) != "nonprod":
+        return None
+    members = ctx["members"].get(cluster.arn, [])
+    if not members or any(m.config.get("serverless") for m in members):
+        return None                          # already (partly) Serverless v2: A4's job
+    idle_shares, bursts, rows = [], [], []
+    for m in members:
+        a = ctx["aggs"].get(m.arn, {})
+        cn, cp, mem = a.get(CONN), a.get(CPU), a.get("FreeableMemory:Minimum")
+        if not (cn and cp and cn.has_data and cp.has_data):
+            return None
+        idle_shares.append(cn.zero_share or 0.0)
+        bursts.append(cp.p99 / max(cp.p50, 0.5))
+        rows.append((m, cn, cp, mem))
+    if all(cn.max == 0 for _, cn, _, _ in rows):
+        return None                          # fully idle: A1 deletes it
+    idle, burst = min(idle_shares), max(bursts)
+    if idle < A6_IDLE_SHARE and burst < A6_BURSTINESS:
+        return None
+    return {"idle": idle, "burst": burst, "rows": rows}
+
+
+def a6_serverless_candidate(res: Resource, agg: Agg, prices, ctx) -> Finding | InsufficientData | None:
+    """A provisioned dev/test cluster that is idle most of the time or very bursty."""
+    if res.resource_type != "cluster" or res.status != "available" or is_ignored(res):
+        return None
+    prof = a6_profile(res, ctx)
+    if prof is None:
+        return None
+    days = min(observed_days(cp) for _, _, cp, _ in prof["rows"])
+    conf = confidence_by_days(days, A6_MIN_DAYS, A6_MIN_DAYS, A6_HIGH_DAYS)
+    if conf is None:
+        return InsufficientData("A6", res.arn, res.id, f"only {days:.1f} days of data (needs {A6_MIN_DAYS})")
+
+    stype = res.config.get("storage_type", "aurora")
+    current, acu_hours, lines = 0.0, 0.0, []
+    for m, cn, cp, mem in prof["rows"]:
+        price = member_cost(m, ctx["aggs"].get(m.arn, {}), prices, stype)
+        if price is None:
+            return InsufficientData("A6", res.arn, res.id, f"no price for {m.config.get('instance_class')}")
+        current += price
+        from aws_cost_scout.pricing.class_specs import spec
+        sp = spec(m.config.get("instance_class"), prices, m.config.get("engine")) if hasattr(prices, "hardware") else None
+        ram = sp.memory_gib if sp else 16.0
+        mem_frac = max(0.0, 1 - (mem.mean / GiB) / ram) if (mem and mem.has_data) else 0.5
+        busy = 1 - (cn.zero_share or 0.0)
+        # doc A6 model: ACU ~ RAM/2 x max(cpu, memory used), clamped to [0.5, RAM/2]; paused when idle (min 0 ACU)
+        acu = min(max(ram / 2 * max(cp.mean / 100, mem_frac), 0.5), ram / 2)
+        acu_hours += acu * busy * H
+        lines.append(f"{m.id}: ~{acu:.1f} ACU while busy ({busy:.0%} of the time)")
+    serverless = round(acu_hours * prices.acu_hourly(stype), 2)
+    savings = round(current - serverless, 2)
+    if savings <= 0:
+        return None
+
+    return Finding(
+        rule_id="A6", arn=res.arn, resource_id=res.id, title="Serverless v2 candidate (intermittent load)",
+        severity="MEDIUM", confidence=conf,
+        evidence={
+            "Members":                 (", ".join(f"{m.id} ({m.config.get('instance_class')})" for m, *_ in prof["rows"]), "provisioned"),
+            "Environment":             (classify_env(res), "nonprod"),
+            "Time with no connections": (f"{prof['idle']:.0%}", f">= {A6_IDLE_SHARE:.0%}"),
+            "Burstiness (CPU p99 / median)": (f"{prof['burst']:.1f}", f">= {A6_BURSTINESS:g}"),
+            "Estimated ACU profile":   ("; ".join(lines), "1 ACU ~ 2 GiB"),
+            "Provisioned cost":        (f"${current:,.2f}/month", "—"),
+            "Serverless v2 estimate":  (f"${serverless:,.2f}/month ({acu_hours:,.0f} ACU-hours, MinCapacity 0)", "—"),
+            "Days of data":            (round(days, 1), f">= {A6_MIN_DAYS} (HIGH >= {A6_HIGH_DAYS})"),
+        },
+        window_days=round(days),
+        provenance="[Convention] >= 50% idle or burstiness >= 5 on non-prod (doc A6); ACU model: 1 ACU ~ 2 GiB "
+                   "(AWS); 5-minute data used in place of hourly",
+        action=("Add a db.serverless reader, fail over to it, then remove the provisioned instances; "
+                "set MinCapacity to 0 so the cluster pauses when idle."),
+        savings_monthly=savings, pricing_basis=prices.basis,
+        constraints=[
+            "Estimate: the Serverless v2 cost is modelled, not measured; verify with a trial period",
+            "Auto-pause needs Aurora PostgreSQL 13.15+/14.12+/15.7+/16.3+ or Aurora MySQL 3.08+",
+            "Resuming from pause takes a few seconds on the first connection",
+        ],
+    )
+
+
+# ----------------------------------------------------------------------
+# A7 — Backup, snapshot and backtrack storage above allowance  (doc section 8, A7)
+# ----------------------------------------------------------------------
+
+A7_DAYS = 30
+A7_RETENTION_NONPROD = 7      # [Convention] retention > 7 days on dev/test
+BK_USED, SNAP, BACKTRACK = ("BackupRetentionPeriodStorageUsed:Maximum", "SnapshotStorageUsed:Maximum",
+                            "BacktrackChangeRecordsStored:Maximum")
+
+
+def a7_backup_backtrack(res: Resource, agg: Agg, prices, ctx) -> Finding | InsufficientData | None:
+    """Billed backup storage beyond the free allowance on dev/test, or backtrack enabled on dev/test."""
+    if res.resource_type != "cluster" or res.status != "available" or is_ignored(res):
+        return None
+    if classify_env(res) != "nonprod":
+        return None                          # doc: retention and backtrack findings target dev/test
+    c = res.config
+    if all((ctx["aggs"].get(m.arn, {}).get(CONN) or MetricAggregate("", "", 0, 0, 0)).max == 0
+           for m in ctx["members"].get(res.arn, [])):
+        return None                          # idle cluster: A1 deletes it (backups included)
+
+    parts, evidence, savings = [], {}, 0.0
+    days = 0.0
+    billed, used = agg.get(BACKUP), agg.get(BK_USED)
+    ret = int(c.get("backup_retention_days") or 0)
+    if billed and billed.has_data:
+        days = observed_days(billed)
+        evidence["Backup billed (min over window)"] = (f"{billed.min / GiB:,.1f} GiB", "> 0 for 30 days")
+        evidence["Retention"] = (f"{ret} days", f"<= {A7_RETENTION_NONPROD} on dev/test")
+        if billed.min > 0 and ret > A7_RETENTION_NONPROD and used and used.has_data:
+            reclaim = min(billed.min, used.max * (ret - A7_RETENTION_NONPROD) / ret) / GiB
+            s = prices.aurora_backup_monthly(reclaim)
+            savings += s
+            parts.append(f"lower BackupRetentionPeriod from {ret} to {A7_RETENTION_NONPROD} days (~{reclaim:,.0f} GiB, ${s:,.2f}/month)")
+    bt = agg.get(BACKTRACK)
+    if c.get("backtrack_window_s") and bt and bt.has_data and bt.mean > 0:
+        days = max(days, observed_days(bt))
+        s = prices.backtrack_monthly(bt.mean / 1e6)
+        savings += s
+        evidence["Backtrack"] = (f"window {c['backtrack_window_s'] / 3600:g} h, ~{bt.mean / 1e6:,.1f} M change records", "off on dev/test")
+        parts.append(f"disable backtrack (${s:,.2f}/month)")
+    if not parts:
+        return None
+    if days < A7_DAYS * DAYS_TOLERANCE:
+        return InsufficientData("A7", res.arn, res.id, f"only {days:.1f} days of data (needs {A7_DAYS})")
+    snap = agg.get(SNAP)
+    if snap and snap.has_data and snap.max > 0:
+        evidence["Snapshot storage"] = (f"{snap.max / GiB:,.1f} GiB", "check manual snapshots > 90 days")
+    evidence["Environment"] = (classify_env(res), "nonprod")
+
+    return Finding(
+        rule_id="A7", arn=res.arn, resource_id=res.id, title="Backup / backtrack storage on a dev/test cluster",
+        severity="LOW" if savings < 20 else "MEDIUM", confidence="HIGH",
+        evidence=evidence, window_days=round(days),
+        provenance="[AWS] backup storage up to 100% of cluster storage is free, beyond that billed per GB-month; "
+                   "[Convention] retention > 7 days or backtrack on dev/test (doc A7)",
+        action="ModifyDBCluster: " + "; ".join(parts) + ".",
+        savings_monthly=round(savings, 2), pricing_basis=prices.basis,
+        constraints=[
+            "Manual cluster snapshots older than 90 days are not checked yet (needs DescribeDBClusterSnapshots)",
+            "Reclaimable backup is estimated from the retention share of backup storage",
+            *(["Some prices come from the static table: refresh the price fixture"]
+              if getattr(prices, "used_static_fallback", False) else []),
+        ],
+    )
+
+
+# ----------------------------------------------------------------------
+# A8 — Generation (R8 for Aurora)  (doc section 8, A8; R9 / R12 parts not implemented yet)
+# ----------------------------------------------------------------------
+
+def a8_newer_generation(res: Resource, agg: Agg, prices, ctx) -> Finding | InsufficientData | None:
+    """A same-size, newer-generation class (often Graviton) is cheaper for this Aurora member."""
+    c = res.config
+    if res.resource_type != "instance" or c.get("serverless") or res.status != "available" or is_ignored(res):
+        return None
+    if not hasattr(prices, "hardware"):
+        return None
+    cn = agg.get(CONN)
+    if cn and cn.has_data and cn.max == 0:
+        return None                          # idle member: A1 / A3 delete it
+    cluster = ctx["by_arn"].get(res.parent_arn)
+    if cluster is None or a6_profile(cluster, ctx) is not None:
+        return None                          # cluster is a Serverless v2 candidate: A6 replaces the instances
+    from aws_cost_scout.pricing.class_specs import spec, newer_equivalents
+    cls, engine = c.get("instance_class"), c.get("engine")
+    iopt = cluster.config.get("storage_type") == "aurora-iopt1"
+    cur = spec(cls, prices, engine)
+    cur_price = prices.instance_monthly(cls, engine, False, io_optimized=iopt)
+    if cur is None or cur_price is None:
+        return InsufficientData("A8", res.arn, res.id, f"no Price List data for {cls} / {engine}")
+    priced = [(prices.instance_monthly(x, engine, False, io_optimized=iopt), x) for x in newer_equivalents(cls, prices, engine)]
+    priced = [(pr, x) for pr, x in priced if pr is not None and pr < cur_price]
+    if not priced:
+        return None
+    new_price, target = min(priced)
+    tgt = spec(target, prices, engine)
+    savings = round(cur_price - new_price, 2)
+    return Finding(
+        rule_id="A8", arn=res.arn, resource_id=res.id,
+        title="Cheaper newer-generation class" + (" (Graviton)" if tgt.graviton and not cur.graviton else ""),
+        severity="MEDIUM" if savings >= 10 else "LOW", confidence="MEDIUM",
+        evidence={
+            "Role":          (("writer" if c.get("writer") else "reader") + f" in {cluster.id}", "—"),
+            "Current class": (f"{cls} ({cur.vcpu} vCPU, {cur.memory_gib:g} GiB)", "—"),
+            "Target class":  (f"{target} ({tgt.vcpu} vCPU, {tgt.memory_gib:g} GiB)", "same size, newer gen"),
+            "Price":         (f"${cur_price:,.2f} -> ${new_price:,.2f}/month", "< current"),
+        },
+        window_days=0,
+        provenance="[AWS] Compute Optimizer recommends newer-generation classes; doc A8 = R8 applied to Aurora",
+        action=f"Modify {res.id} to {target} (reboot / failover in the maintenance window).",
+        savings_monthly=savings, pricing_basis=prices.basis,
+        constraints=[
+            f"Check that {engine} {c.get('engine_version')} supports {target} before changing",
+            *(["Graviton is ARM: test the application on the new class first"] if tgt.graviton and not cur.graviton else []),
+            "Resize tier-0/1 readers together with the writer so failover keeps the same capacity",
+        ],
+    )
+
+
+# ----------------------------------------------------------------------
 # registry
 # ----------------------------------------------------------------------
 
 AURORA_RULES = [a1_idle_cluster, a2_overprovisioned_member, a3_surplus_reader,
-                a4_serverless_range, a5_storage_config]
+                a4_serverless_range, a5_storage_config, a6_serverless_candidate,
+                a7_backup_backtrack, a8_newer_generation]
 
 
 def evaluate(res: Resource, agg: Agg, prices, ctx) -> list[Finding | InsufficientData]:
