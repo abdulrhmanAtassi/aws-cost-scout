@@ -216,3 +216,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+*.pdf
+
+aws-cost-scout  Data Foundations and Rule Catalog.md
+
+snapshots/
+
+.vscode/
+Claude outputs/
+.claude/
+infra/
+tests/mock_data/metric_series.json
+
+reports/
+demo-report.json
+demo-console*.txt

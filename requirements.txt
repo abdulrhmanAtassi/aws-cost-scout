@@ -1,0 +1,6 @@
+# Core runtime dependencies for aws-cost-scout (the merged application).
+# Optional groups live in setup.py extras: [pdf], [ai], [dev].
+boto3>=1.34.0
+click>=8.1.0
+rich>=13.7.0
+python-dotenv>=1.0.0

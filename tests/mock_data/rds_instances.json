@@ -1,0 +1,235 @@
+{
+  "DBInstances": [
+    {
+      "DBInstanceIdentifier": "prod-mysql-large",
+      "DBInstanceClass": "db.m5.large",
+      "Engine": "mysql",
+      "EngineVersion": "8.0.35",
+      "DBInstanceStatus": "available",
+      "MasterUsername": "admin",
+      "AllocatedStorage": 500,
+      "MultiAZ": true,
+      "StorageType": "gp3",
+      "StorageEncrypted": true,
+      "BackupRetentionPeriod": 7,
+      "AvailabilityZone": "us-east-1a",
+      "Endpoint": {
+        "Address": "prod-mysql-large.abc123.us-east-1.rds.amazonaws.com",
+        "Port": 3306
+      },
+      "InstanceCreateTime": "2023-06-15T10:30:00Z",
+      "Tags": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "backend"
+        }
+      ]
+    },
+    {
+      "DBInstanceIdentifier": "old-reporting-db",
+      "DBInstanceClass": "db.m5.large",
+      "Engine": "postgres",
+      "DBInstanceStatus": "stopped",
+      "MultiAZ": false,
+      "StorageType": "gp3",
+      "AllocatedStorage": 200,
+      "InstanceCreateTime": "2023-09-01T09:00:00Z",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "development"
+        }
+      ],
+      "EngineVersion": "15.4"
+    },
+    {
+      "DBInstanceIdentifier": "staging-postgres-medium",
+      "DBInstanceClass": "db.t3.medium",
+      "Engine": "postgres",
+      "EngineVersion": "15.4",
+      "DBInstanceStatus": "available",
+      "MasterUsername": "dbadmin",
+      "AllocatedStorage": 100,
+      "MultiAZ": false,
+      "StorageType": "gp2",
+      "StorageEncrypted": false,
+      "BackupRetentionPeriod": 3,
+      "AvailabilityZone": "us-east-1b",
+      "Endpoint": {
+        "Address": "staging-postgres-medium.def456.us-east-1.rds.amazonaws.com",
+        "Port": 5432
+      },
+      "InstanceCreateTime": "2024-01-20T08:00:00Z",
+      "Tags": [
+        {
+          "Key": "Environment",
+          "Value": "staging"
+        },
+        {
+          "Key": "Team",
+          "Value": "data"
+        }
+      ]
+    },
+    {
+      "DBInstanceIdentifier": "dev-mysql-small",
+      "DBInstanceClass": "db.t3.micro",
+      "Engine": "mysql",
+      "EngineVersion": "8.0.35",
+      "DBInstanceStatus": "available",
+      "MasterUsername": "root",
+      "AllocatedStorage": 20,
+      "MultiAZ": false,
+      "StorageType": "gp2",
+      "StorageEncrypted": false,
+      "BackupRetentionPeriod": 1,
+      "AvailabilityZone": "us-east-1c",
+      "Endpoint": {
+        "Address": "dev-mysql-small.ghi789.us-east-1.rds.amazonaws.com",
+        "Port": 3306
+      },
+      "InstanceCreateTime": "2024-03-05T14:00:00Z",
+      "Tags": [
+        {
+          "Key": "Environment",
+          "Value": "development"
+        },
+        {
+          "Key": "Team",
+          "Value": "backend"
+        }
+      ]
+    },
+    {
+      "DBInstanceIdentifier": "prod-mysql-replica",
+      "DBInstanceClass": "db.m5.large",
+      "Engine": "mysql",
+      "DBInstanceStatus": "available",
+      "MultiAZ": false,
+      "StorageType": "gp3",
+      "AllocatedStorage": 500,
+      "InstanceCreateTime": "2024-02-01T09:00:00Z",
+      "ReadReplicaSourceDBInstanceIdentifier": "prod-mysql-large",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        }
+      ],
+      "EngineVersion": "8.0.35"
+    },
+    {
+      "DBInstanceIdentifier": "dev-postgres-m5",
+      "DBInstanceClass": "db.m5.large",
+      "Engine": "postgres",
+      "EngineVersion": "15.4",
+      "DBInstanceStatus": "available",
+      "MultiAZ": true,
+      "StorageType": "gp3",
+      "AllocatedStorage": 50,
+      "InstanceCreateTime": "2024-05-10T08:00:00Z",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "development"
+        },
+        {
+          "Key": "Team",
+          "Value": "data"
+        }
+      ],
+      "BackupRetentionPeriod": 14
+    },
+    {
+      "DBInstanceIdentifier": "test-mysql-burst",
+      "DBInstanceClass": "db.t3.small",
+      "Engine": "mysql",
+      "EngineVersion": "8.0.35",
+      "DBInstanceStatus": "available",
+      "MultiAZ": false,
+      "StorageType": "gp3",
+      "AllocatedStorage": 50,
+      "InstanceCreateTime": "2024-07-01T08:00:00Z",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "test"
+        },
+        {
+          "Key": "Team",
+          "Value": "qa"
+        }
+      ]
+    },
+    {
+      "DBInstanceIdentifier": "reports-pg-io1",
+      "DBInstanceClass": "db.r5.xlarge",
+      "Engine": "postgres",
+      "EngineVersion": "15.4",
+      "DBInstanceStatus": "available",
+      "MultiAZ": false,
+      "StorageType": "io1",
+      "AllocatedStorage": 400,
+      "Iops": 10000,
+      "InstanceCreateTime": "2023-11-15T08:00:00Z",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "analytics"
+        }
+      ]
+    },
+    {
+      "DBInstanceIdentifier": "prod-postgres-api",
+      "DBInstanceClass": "db.m6g.large",
+      "Engine": "postgres",
+      "EngineVersion": "16.4",
+      "DBInstanceStatus": "available",
+      "MasterUsername": "admin",
+      "AllocatedStorage": 200,
+      "MultiAZ": true,
+      "StorageType": "gp3",
+      "StorageEncrypted": true,
+      "BackupRetentionPeriod": 7,
+      "AvailabilityZone": "us-east-1a",
+      "Endpoint": {
+        "Address": "prod-mysql-large.abc123.us-east-1.rds.amazonaws.com",
+        "Port": 3306
+      },
+      "InstanceCreateTime": "2025-05-01T09:00:00Z",
+      "Tags": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "backend"
+        }
+      ],
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:prod-postgres-api",
+      "Iops": 3000,
+      "StorageThroughput": 125,
+      "ReadReplicaDBInstanceIdentifiers": [],
+      "ReadReplicaSourceDBInstanceIdentifier": null,
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "api"
+        }
+      ]
+    }
+  ]
+}

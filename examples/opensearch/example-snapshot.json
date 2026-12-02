@@ -1,0 +1,18 @@
+{
+  "collected_at": "2026-11-23T09:00:00+00:00",
+  "lookback_days": 30,
+  "domains": [{
+    "region": "us-east-1",
+    "config": {
+      "DomainName": "synthetic-example-not-a-real-domain",
+      "ClusterConfig": {"InstanceCount": 3, "InstanceType": "r6g.large.search"},
+      "EBSOptions": {"EBSEnabled": true, "VolumeType": "gp2", "VolumeSize": 100}
+    },
+    "tags": {"Environment": "test"},
+    "metrics": {},
+    "age_days": null
+  }],
+  "collections": [],
+  "account_metrics": {},
+  "errors": []
+}
