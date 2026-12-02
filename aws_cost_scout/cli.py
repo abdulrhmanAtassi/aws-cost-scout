@@ -31,6 +31,32 @@ from aws_cost_scout import __version__
 console = Console()
 err = Console(stderr=True)
 
+
+def _force_utf8_output() -> None:
+    """Make stdout/stderr UTF-8 safe on Windows code pages.
+
+    Finding text from every contributor may contain characters outside cp1252
+    (for example "≥" or "·"). On a legacy Windows console those crash rich's
+    renderer with UnicodeEncodeError, so ask for UTF-8 and, when attached to a
+    real console, switch the console to code page 65001 as well.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except Exception:
+            pass
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            if kernel32.GetConsoleOutputCP() != 65001:
+                kernel32.SetConsoleOutputCP(65001)
+        except Exception:
+            pass
+
+
+_force_utf8_output()
+
 SEV_STYLE = {"HIGH": "bold red", "MEDIUM": "yellow", "LOW": "green"}
 
 

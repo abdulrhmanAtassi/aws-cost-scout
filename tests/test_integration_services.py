@@ -236,3 +236,22 @@ def test_cli_opensearch_analyze_offline(tmp_path):
     data = json.loads(out.read_text(encoding="utf-8"))
     assert len(data["findings"]) == 2
     assert all(f["estimated_monthly_savings"] is None for f in data["findings"])
+
+
+def test_cli_demo_runs_and_writes_combined_report(tmp_path, monkeypatch):
+    """Regression: the demo renders contributor text that is not cp1252-encodable."""
+    monkeypatch.chdir(tmp_path)
+    from aws_cost_scout.cli import cli
+    res = CliRunner().invoke(cli, ["demo"])
+    assert res.exit_code == 0, res.output
+    report = json.loads((tmp_path / "demo-report.json").read_text(encoding="utf-8"))
+    assert report["services"] == list(ALL_SERVICES)
+    assert report["summary"]["review"] == 2
+    assert report["summary"]["estimated_monthly_savings"] > 0
+
+
+def test_utf8_output_is_forced_for_unicode_findings():
+    """The CLI must not crash when stdout cannot represent contributor text."""
+    from aws_cost_scout.cli import _force_utf8_output
+    _force_utf8_output()          # must be idempotent and never raise
+    _force_utf8_output()

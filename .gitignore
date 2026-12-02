@@ -231,3 +231,5 @@ infra/
 tests/mock_data/metric_series.json
 
 reports/
+demo-report.json
+demo-console*.txt
