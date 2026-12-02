@@ -12,10 +12,12 @@ Existing commitments for R12 / A8: active RDS/Aurora Reserved Instances
 
 from __future__ import annotations
 
+from aws_cost_scout import mockdata
+
 import json
 from pathlib import Path
 
-MOCK = Path(__file__).resolve().parents[2] / "tests" / "mock_data" / "commitments.json"
+MOCK = mockdata.mock_file("commitments.json")
 
 # RI ProductDescription -> boto3 Engine
 RI_ENGINE = {"mysql": "mysql", "postgresql": "postgres", "mariadb": "mariadb",

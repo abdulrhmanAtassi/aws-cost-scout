@@ -19,11 +19,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from aws_cost_scout.models import MetricSpec, MetricSeries
+from aws_cost_scout import mockdata
 
 MAX_QUERIES_PER_CALL = 500        # GetMetricData limit
 TRAILING_EXCLUDE_MIN = 15         # newest minutes are often incomplete (doc 5.3)
 
-_MOCK_FILE = Path(__file__).resolve().parents[2] / "tests" / "mock_data" / "metric_series.json"
+_MOCK_NAME = "metric_series.json"
 
 
 # ----------------------------------------------------------------------
@@ -138,8 +139,9 @@ def _fetch_mock(requests, end) -> list[MetricSeries]:
     If the file or an entry is missing, that series comes back empty.
     """
     table: dict[tuple, list] = {}
-    if _MOCK_FILE.exists():
-        data = json.loads(_MOCK_FILE.read_text(encoding="utf-8"))
+    mock_path = mockdata.mock_file(_MOCK_NAME)
+    if mock_path.exists():
+        data = json.loads(mock_path.read_text(encoding="utf-8"))
         for s in data.get("series", []):
             pts = [(datetime.fromisoformat(t), float(v)) for t, v in s["points"]]
             table[(s["arn"], s["metric"], s["statistic"])] = pts

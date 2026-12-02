@@ -19,6 +19,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 
 from aws_cost_scout.models import Resource, MetricSpec
+from aws_cost_scout import mockdata
 
 # Path to the shared mock-data directory, resolved relative to this file so it
 # works regardless of the current working directory.
@@ -27,7 +28,7 @@ from aws_cost_scout.models import Resource, MetricSpec
 #   └─ parents[1] → aws_cost_scout/
 #   └─ parents[2] → project root
 #   └─ project root / tests / mock_data
-_MOCK_DATA_DIR: Path = Path(__file__).resolve().parents[2] / "tests" / "mock_data"
+_MOCK_DATA_DIR: Path = mockdata.mock_dir()
 
 
 class BaseCollector(ABC):
@@ -95,7 +96,7 @@ class BaseCollector(ABC):
         FileNotFoundError
             If the fixture file does not exist.
         """
-        path = _MOCK_DATA_DIR / filename
+        path = mockdata.mock_file(filename)
 
         if not path.exists():
             raise FileNotFoundError(

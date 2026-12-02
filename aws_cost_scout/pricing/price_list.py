@@ -20,6 +20,8 @@ Same interface as pricing/static.py, so the rules accept either object.
 
 from __future__ import annotations
 
+from aws_cost_scout import mockdata
+
 import json
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -29,7 +31,7 @@ PRICING_ENDPOINT_REGION = "us-east-1"
 CACHE_MAX_AGE = timedelta(hours=24)
 
 _CACHE_DIR = Path.home() / ".cache" / "aws-cost-scout"
-MOCK_FILE = Path(__file__).resolve().parents[2] / "tests" / "mock_data" / "rds_price_list.json"
+MOCK_FILE = mockdata.mock_file("rds_price_list.json")
 
 # boto3 Engine -> (Price List databaseEngine, databaseEdition or None)
 ENGINE_MAP = {
