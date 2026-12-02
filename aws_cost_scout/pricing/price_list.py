@@ -349,7 +349,7 @@ class PriceList:
                 price = _on_demand_usd(rec)
                 if not price or "Limitless" in usage:
                     continue
-                if "StorageIOUsage" in usage:
+                if usage.endswith("Aurora:StorageIOUsage"):
                     au["io_per_million"] = price * (1e6 if price < 1e-3 else 1)   # per request -> per million
                 elif "ServerlessV2" in usage:
                     au["acu_iopt" if "IOOptimized" in usage or "IO-Optimized" in usage else "acu"] = price

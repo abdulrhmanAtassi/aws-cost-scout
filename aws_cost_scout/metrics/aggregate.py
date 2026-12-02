@@ -60,6 +60,8 @@ def summarize(series: MetricSeries, floor: float | None = None) -> MetricAggrega
     agg.sum  = sum(values)
     agg.mean = agg.sum / n
     agg.days_since_nonzero = _days_since_nonzero(series)
+    agg.zero_share = sum(1 for v in values if v == 0) / n
+    agg.min_share = sum(1 for v in values if v <= values[0] + 1e-9) / n
     agg.slope_per_day = _slope_per_day(series)
 
     if floor is not None:

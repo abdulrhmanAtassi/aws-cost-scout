@@ -29,6 +29,7 @@ DELETE_RULES = {"R1", "R6", "R10", "A1", "A3"}
 COMPONENT = {
     "R2": "instance", "R3": "instance", "R7": "instance", "R8": "instance",
     "R4": "storage", "R5": "storage",
+    "A2": "instance", "A4": "instance", "A5": "storage",
 }
 
 
