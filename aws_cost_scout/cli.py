@@ -144,6 +144,66 @@ def version() -> None:
 # output
 # ---------------------------------------------------------------------------
 
+def _emit_json(scan_ts: str, region: str, total_resources: int, report) -> None:
+    """Machine-readable output for the DynamoDB/DocumentDB command.
+
+    ``report`` is a :class:`analyzers.recommendations.RecommendationReport`.
+    Shared JSON shape for every service so downstream tooling only parses once.
+    """
+    payload = report.to_dict()
+    document = {
+        "scan_timestamp": scan_ts,
+        "region": region,
+        "resources_scanned": total_resources,
+        "summary": {
+            "total_findings": len(payload["findings"]),
+            "total_monthly_savings": payload["total_monthly_savings"],
+            "count_idle": payload["count_idle"],
+            "count_overprovisioned": payload["count_overprovisioned"],
+            "count_high": payload["count_high"],
+            "count_medium": payload["count_medium"],
+        },
+        "findings": payload["findings"],
+    }
+    click.echo(json.dumps(document, indent=2, default=str))
+
+
+def _emit_rich(scan_ts: str, region: str, total_resources: int, report, mock: bool) -> None:
+    """Human-readable table for the DynamoDB/DocumentDB command."""
+    t = Table(box=box.SIMPLE_HEAVY, show_lines=False)
+    t.add_column("Resource", style="bold")
+    t.add_column("Type")
+    t.add_column("Rule")
+    t.add_column("Issue")
+    t.add_column("Recommendation", ratio=3)
+    t.add_column("Severity")
+    t.add_column("Savings / month", justify="right")
+    for f in report.findings:
+        t.add_row(
+            f.resource_id,
+            f.resource_type,
+            getattr(f, "rule_id", ""),
+            f.issue_type,
+            f.description,
+            _sev(f.severity),
+            f"${f.monthly_savings:,.2f}",
+        )
+    console.print(
+        f"\n[bold]aws-cost-scout[/bold] · dynamodb, documentdb · {region} · "
+        f"{'mock' if mock else 'live'} · {total_resources} resources · {scan_ts}\n"
+    )
+    if t.row_count:
+        console.print(t)
+    else:
+        console.print("[green]No waste found.[/green]")
+    console.print(Panel.fit(
+        f"[bold green]${report.total_monthly_savings:,.2f}/month[/bold green]  "
+        f"({report.count_idle} idle · {report.count_overprovisioned} over-provisioned)\n"
+        f"[dim]{len(report.findings)} finding(s): {report.count_high} HIGH, "
+        f"{report.count_medium} MEDIUM[/dim]",
+        title="Monthly savings", border_style="green"))
+
+
 def _print_report(rep: dict, details: bool, alternatives: bool) -> None:
     s = rep["summary"]
     console.print(f"\n[bold]aws-cost-scout[/bold] · {', '.join(rep['services'])} · {rep['region']} · "

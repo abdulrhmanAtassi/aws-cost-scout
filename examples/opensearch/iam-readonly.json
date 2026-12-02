@@ -1,0 +1,26 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OpenSearchReadOnlyInventoryAndMetrics",
+      "Effect": "Allow",
+      "Action": [
+        "sts:GetCallerIdentity",
+        "es:ListDomainNames",
+        "es:DescribeDomain",
+        "es:ListTags",
+        "es:DescribeReservedInstances",
+        "aoss:ListCollections",
+        "aoss:BatchGetCollection",
+        "aoss:GetAccountSettings",
+        "aoss:ListCollectionGroups",
+        "aoss:BatchGetCollectionGroup",
+        "aoss:ListTagsForResource",
+        "cloudwatch:ListMetrics",
+        "cloudwatch:GetMetricData",
+        "cloudtrail:LookupEvents"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

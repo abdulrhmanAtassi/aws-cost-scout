@@ -1,0 +1,104 @@
+{
+  "findings": [
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O5",
+      "title": "Review gp2 to gp3 compatibility and pricing",
+      "severity": "informational",
+      "status": "review_required",
+      "provenance": "AWS guidance",
+      "evidence": {
+        "volume_type": "gp2",
+        "instance_type": "r6g.large.search",
+        "engine_version": null
+      },
+      "missing_data": [
+        "DescribeInstanceTypeLimits gp3 compatibility",
+        "Current regional price comparison, IOPS and throughput needs"
+      ],
+      "recommendation": "Check supported storage options and live prices before proposing gp3 migration.",
+      "estimated_monthly_savings": null
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O8",
+      "title": "Review commitments after workload optimization",
+      "severity": "informational",
+      "status": "review_required",
+      "provenance": "AWS guidance",
+      "evidence": {
+        "instance_type": "r6g.large.search",
+        "data_nodes": 3
+      },
+      "missing_data": [
+        "Cost Explorer ESInstanceDetails recommendations",
+        "Reservation coverage and amortized current prices",
+        "Resolve O2/O5 before choosing a commitment"
+      ],
+      "recommendation": "Review existing reservations and recommendations after finalizing instance type and count; this is not a purchase recommendation.",
+      "estimated_monthly_savings": null
+    }
+  ],
+  "diagnostics": [
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O2/O3/O4",
+      "reason": "Configuration-change history is unverified; current instance/volume settings may not describe the full metric window. Sizing output is informational only."
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O1",
+      "reason": "SearchRate: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O1",
+      "reason": "IndexingRate: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O2/O3",
+      "reason": "ThreadpoolSearchRejected: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O2/O3",
+      "reason": "ThreadpoolWriteRejected: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O2/O3",
+      "reason": "ClusterIndexWritesBlocked: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O2/O3",
+      "reason": "ClusterStatus.red: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O2/O3",
+      "reason": "ClusterStatus.yellow: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O2",
+      "reason": "CPUUtilization: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O2",
+      "reason": "JVMMemoryPressure: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O2/O3",
+      "reason": "FreeStorageSpace: insufficient lookback or invalid period"
+    },
+    {
+      "resource": "synthetic-example-not-a-real-domain",
+      "rule_id": "O6",
+      "reason": "ClusterUsedSpace: insufficient lookback or invalid period"
+    }
+  ]
+}
