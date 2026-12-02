@@ -148,6 +148,7 @@ AURORA_SCENARIO = {
     "aurora-dev-idle":      "c_idle",       # -> A1 idle cluster
     "aurora-sls-reporting": "c_low",
     "aurora-io-heavy":      "c_io_heavy",   # -> A5 Standard -> I/O-Optimized
+    "aurora-staging-api":   "c_normal",
     # member instances
     "orders-writer":   "a_busy",
     "orders-reader-1": "a_reader",
@@ -155,6 +156,7 @@ AURORA_SCENARIO = {
     "dev-idle-writer": "a_idle",            # -> A1 (every member idle)
     "reporting-sls-1": "a_sls_floor",       # -> A4 ACU floor too high / auto-pause unused
     "ioheavy-writer":  "a_busy",
+    "staging-api-writer": "a_oversized",   # -> A2 db.r6g.2xlarge using ~20% CPU, 15 of 64 GiB
 }
 
 
@@ -184,6 +186,9 @@ def aurora_value(metric, stat, scenario, hour, rnd):
         "a_reader": {"DatabaseConnections": round(10 + 50 * day + j(0, 5)), "CPUUtilization": 15 + 25 * day + j(0, 4),
                      "FreeableMemory": (18 - 4 * day) * GiB, "BufferCacheHitRatio": j(99.3, 99.8),
                      "Queries": 80 + 600 * day, "SelectThroughput": 80 + 600 * day, "AuroraReplicaLag": j(10, 30)},
+        "a_oversized": {"DatabaseConnections": round(5 + 35 * day + j(0, 4)), "CPUUtilization": 8 + 14 * day + j(0, 3),
+                        "FreeableMemory": (52 - 3 * day) * GiB, "BufferCacheHitRatio": j(99.7, 99.95),
+                        "Queries": 30 + 250 * day, "SelectThroughput": 25 + 200 * day},
         "a_idle":   {"DatabaseConnections": 0, "CPUUtilization": j(1, 3),
                      "FreeableMemory": j(10, 11) * GiB, "BufferCacheHitRatio": j(99.9, 100),
                      "Queries": j(0.1, 0.3), "SelectThroughput": 0.0, "AuroraReplicaLag": j(10, 25)},

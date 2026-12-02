@@ -9,7 +9,7 @@ resource and aggregate of the scan:
     ctx = {"by_arn": {arn: Resource}, "aggs": {arn: {key: MetricAggregate}},
            "members": {cluster_arn: [member Resources]}}
 
-Implemented: A1 idle cluster, A3 surplus reader, A4 Serverless v2 range, A5 Standard vs I/O-Optimized.
+Implemented: A1 idle cluster, A2 over-provisioned member, A3 surplus reader, A4 Serverless v2 range, A5 Standard vs I/O-Optimized.
 """
 
 from __future__ import annotations
@@ -145,6 +145,132 @@ def a1_idle_cluster(res: Resource, agg: Agg, prices, ctx) -> Finding | Insuffici
             *(["Some prices come from the static table: refresh the price fixture"]
               if getattr(prices, "used_static_fallback", False) else []),
         ],
+    )
+
+
+# ----------------------------------------------------------------------
+# A2 — Over-provisioned writer or reader  (doc section 8, A2)
+# ----------------------------------------------------------------------
+
+A2_MIN_DAYS, A2_DEFAULT_DAYS, A2_HIGH_DAYS = 14, 28, 93
+A2_CPU_P99_MAX   = 40.0          # [AWS] Well-Architected 40% / 4 weeks (as R2)
+A2_MEM_USED_MAX  = 40.0
+A2_HEADROOM      = 80.0          # projected on the candidate [Convention]
+A2_CACHE_MIN     = 99.0          # guard: BufferCacheHitRatio p1 below 99% (doc A2)
+A2_SWAP_MAX      = 256 * 1024**2 # guard: sustained swap [Convention]
+A2_LAG_GROWTH_MS_DAY = 1.0       # guard: replica lag trending up [Convention]
+MEM_FREE, SWAP, CACHE, LAG = ("FreeableMemory:Minimum", "SwapUsage:Maximum",
+                              "BufferCacheHitRatio:Minimum", "AuroraReplicaLag:Maximum")
+
+
+def a2_overprovisioned_member(res: Resource, agg: Agg, prices, ctx) -> Finding | InsufficientData | None:
+    """A provisioned writer or reader whose class is larger than its workload needs."""
+    c = res.config
+    if res.resource_type != "instance" or c.get("serverless"):
+        return None                          # Serverless v2 is sized by A4
+    if res.status != "available" or is_ignored(res) or not hasattr(prices, "hardware"):
+        return None
+    cluster = ctx["by_arn"].get(res.parent_arn)
+    if cluster is None:
+        return None
+    cpu, mem, conn = agg.get(CPU), agg.get(MEM_FREE), agg.get(CONN)
+    if not (cpu and mem and cpu.has_data and mem.has_data):
+        return InsufficientData("A2", res.arn, res.id, "no CPU / FreeableMemory data")
+    if conn and conn.has_data and conn.max == 0:
+        return None                          # idle member: A1 / A3 own it
+    days = min(observed_days(cpu), observed_days(mem))
+    conf = confidence_by_days(days, A2_MIN_DAYS, A2_DEFAULT_DAYS, A2_HIGH_DAYS)
+    if conf is None:
+        return InsufficientData("A2", res.arn, res.id, f"only {days:.1f} days of data (needs {A2_MIN_DAYS})")
+
+    # failover convention: tier 0-1 readers keep the writer's size
+    members = ctx["members"].get(cluster.arn, [])
+    tier = c.get("promotion_tier")
+    if not c.get("writer") and tier is not None and tier <= 1:
+        return None
+    paired = [m for m in members if not m.config.get("writer") and (m.config.get("promotion_tier") or 99) <= 1
+              and m.config.get("instance_class") == c.get("instance_class")] if c.get("writer") else []
+
+    cls, engine = c.get("instance_class"), c.get("engine")
+    from aws_cost_scout.pricing.class_specs import spec, smaller, newer_equivalents
+    cur = spec(cls, prices, engine)
+    if cur is None or not cur.memory_gib:
+        return InsufficientData("A2", res.arn, res.id, f"{cls} not found in the Price List for {engine}")
+
+    cpu_p99 = cpu.p99
+    mem_used = max(0.0, cur.memory_gib - mem.p1 / GiB)
+    mem_pct = 100 * mem_used / cur.memory_gib
+    if not (cpu_p99 <= A2_CPU_P99_MAX and mem_pct <= A2_MEM_USED_MAX):
+        return None
+
+    # guards (any one blocks downsizing)
+    if (ch := agg.get(CACHE)) and ch.has_data and ch.p1 < A2_CACHE_MIN:
+        return None                          # cache already under pressure; smaller class = more billed I/O
+    if (sw := agg.get(SWAP)) and sw.has_data and sw.p95 > A2_SWAP_MAX:
+        return None
+    if (lg := agg.get(LAG)) and lg.has_data and (lg.slope_per_day or 0) > A2_LAG_GROWTH_MS_DAY:
+        return None
+    for key in ("ReadLatency:Maximum", "WriteLatency:Maximum"):
+        if (lat := agg.get(key)) and lat.has_data and lat.p99 > 0.020:
+            return None
+
+    stype = cluster.config.get("storage_type", "aurora")
+    iopt = stype == "aurora-iopt1"
+    cur_price = prices.instance_monthly(cls, engine, False, io_optimized=iopt)
+    one_down = smaller(cls, prices, 1, engine)
+    if cur_price is None or one_down is None:
+        return None
+    options = []
+    for cand in [one_down] + newer_equivalents(one_down, prices, engine):
+        cs = spec(cand, prices, engine)
+        price = prices.instance_monthly(cand, engine, False, io_optimized=iopt)
+        if cs is None or price is None or not cs.memory_gib or price >= cur_price:
+            continue
+        cpu_c = cpu_p99 * cur.vcpu / cs.vcpu
+        mem_c = 100 * mem_used / cs.memory_gib
+        if cpu_c <= A2_HEADROOM and mem_c <= A2_HEADROOM:
+            options.append((price, cand, cs, cpu_c, mem_c))
+    if not options:
+        return None
+    price, target, tgt, cpu_c, mem_c = min(options, key=lambda o: o[0])
+    n = 1 + len(paired)
+    savings = round((cur_price - price) * n, 2)
+
+    ch = agg.get(CACHE)
+    constraints = [
+        "Less memory means a smaller buffer cache: watch BufferCacheHitRatio after the change"
+        + (" (on Standard storage, extra I/O is billed)" if stype == "aurora" else ""),
+        "Network bandwidth of the target is not checked yet",
+    ]
+    if paired:
+        constraints.insert(0, f"Resize the tier-0/1 readers too, so failover keeps the same capacity: "
+                              + ", ".join(m.id for m in paired) + " (included in the saving)")
+    if tgt.graviton and not cur.graviton:
+        constraints.append("Graviton is ARM: test the application on the new class first")
+    if getattr(prices, "used_static_fallback", False):
+        constraints.append("Some prices come from the static table: refresh the price fixture")
+
+    return Finding(
+        rule_id="A2", arn=res.arn, resource_id=res.id, title="Over-provisioned Aurora instance",
+        severity="MEDIUM", confidence=conf,
+        evidence={
+            "Role":                  (("writer" if c.get("writer") else f"reader, tier {tier}") + f" in {cluster.id}", "—"),
+            "Current class":         (f"{cls} ({cur.vcpu} vCPU, {cur.memory_gib:g} GiB)", "—"),
+            "CPU p99 (%)":           (round(cpu_p99, 1), f"<= {A2_CPU_P99_MAX:g}"),
+            "Memory used p99":       (f"{mem_used:.1f} GiB ({mem_pct:.0f}%)", f"<= {A2_MEM_USED_MAX:g}% of RAM"),
+            "Buffer cache hit (p1)": (f"{ch.p1:.2f}%" if ch and ch.has_data else "no data", f">= {A2_CACHE_MIN:g}%"),
+            "Target class":          (f"{target} ({tgt.vcpu} vCPU, {tgt.memory_gib:g} GiB)", "one size smaller"),
+            "Projected CPU / memory": (f"{cpu_c:.0f}% / {mem_c:.0f}%", f"<= {A2_HEADROOM:g}%"),
+            "Price per instance":    (f"${cur_price:,.2f} -> ${price:,.2f}/month" + (f" (x{n} instances)" if n > 1 else ""), "—"),
+            "Days of data":          (round(days, 1), f">= {A2_MIN_DAYS} (MEDIUM >= {A2_DEFAULT_DAYS}, HIGH >= {A2_HIGH_DAYS})"),
+        },
+        window_days=round(days),
+        provenance="[AWS] Compute Optimizer over-provisioned finding; Well-Architected 40% example; "
+                   "[Convention] 80% headroom, cache-hit and replica-lag guards (doc A2)",
+        action=(f"ModifyDBInstance {res.id} to {target} in the maintenance window"
+                + (" (reboot / failover); resize the writer last via a planned failover." if paired else " (reboot).")
+                + " For mixed workloads, consider converting readers to db.serverless."),
+        savings_monthly=savings, pricing_basis=prices.basis, constraints=constraints,
     )
 
 
@@ -422,7 +548,8 @@ def a5_storage_config(res: Resource, agg: Agg, prices, ctx) -> Finding | Insuffi
 # registry
 # ----------------------------------------------------------------------
 
-AURORA_RULES = [a1_idle_cluster, a3_surplus_reader, a4_serverless_range, a5_storage_config]
+AURORA_RULES = [a1_idle_cluster, a2_overprovisioned_member, a3_surplus_reader,
+                a4_serverless_range, a5_storage_config]
 
 
 def evaluate(res: Resource, agg: Agg, prices, ctx) -> list[Finding | InsufficientData]:
