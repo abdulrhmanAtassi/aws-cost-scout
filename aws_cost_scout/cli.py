@@ -8,7 +8,8 @@ Command-line interface for aws-cost-scout.
     aws-cost-scout scan --mock --details               # evidence for every finding
     aws-cost-scout scan --mock --output report.json    # also save the JSON report
     aws-cost-scout scan --mock --json                  # JSON only, to stdout
-    aws-cost-scout rules [--service rds|aurora]        # list the rule catalog
+    aws-cost-scout scan --mock --service dynamodb --service documentdb
+    aws-cost-scout rules [--service rds|aurora|dynamodb|documentdb]   # list the rule catalog
     aws-cost-scout version
 
 Pipeline (engine/runner.py): collect -> fetch -> aggregate -> rules -> de-duplicate.
@@ -54,7 +55,7 @@ def cli() -> None:
 
 @cli.command()
 @click.option("--service", "services", multiple=True, default=["rds"], show_default=True,
-              help="Service to scan (repeatable). Implemented: rds, aurora.")
+              help="Service to scan (repeatable). Implemented: rds, aurora, dynamodb, documentdb.")
 @click.option("--region", envvar="AWS_REGION", default="us-east-1", show_default=True,
               help="AWS region to scan.")
 @click.option("--profile", envvar="AWS_PROFILE", default=None,
@@ -103,13 +104,17 @@ def scan(services, region, profile, mock, details, alternatives, output, as_json
 # ---------------------------------------------------------------------------
 
 @cli.command()
-@click.option("--service", type=click.Choice(["rds", "aurora", "all"]), default="all", show_default=True,
+@click.option("--service", type=click.Choice(["rds", "aurora", "dynamodb", "documentdb", "all"]),
+              default="all", show_default=True,
               help="Service whose rules to list.")
 def rules(service) -> None:
     """List the rule catalog and which rules are implemented."""
     from aws_cost_scout.rules.rds import RULE_CATALOG
     from aws_cost_scout.rules.aurora import AURORA_RULE_CATALOG
-    catalogs = {"rds": RULE_CATALOG, "aurora": AURORA_RULE_CATALOG}
+    from aws_cost_scout.rules.dynamodb import DYNAMODB_RULE_CATALOG
+    from aws_cost_scout.rules.documentdb import DOCUMENTDB_RULE_CATALOG
+    catalogs = {"rds": RULE_CATALOG, "aurora": AURORA_RULE_CATALOG,
+                "dynamodb": DYNAMODB_RULE_CATALOG, "documentdb": DOCUMENTDB_RULE_CATALOG}
     for name in (catalogs if service == "all" else [service]):
         _print_catalog(name, catalogs[name])
 

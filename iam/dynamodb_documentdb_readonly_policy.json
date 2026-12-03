@@ -1,0 +1,44 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DynamoDBInventory",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Action": [
+        "dynamodb:ListTables",
+        "dynamodb:DescribeTable",
+        "dynamodb:ListTagsOfResource",
+        "dynamodb:DescribeTimeToLive",
+        "dynamodb:DescribeContinuousBackups",
+        "dynamodb:ListBackups",
+        "application-autoscaling:DescribeScalableTargets",
+        "application-autoscaling:DescribeScalingPolicies"
+      ]
+    },
+    {
+      "Sid": "DocumentDBInventoryViaRdsControlPlane",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Action": [
+        "rds:DescribeDBClusters",
+        "rds:DescribeDBInstances",
+        "rds:DescribeDBClusterSnapshots",
+        "rds:DescribeGlobalClusters",
+        "rds:ListTagsForResource"
+      ]
+    },
+    {
+      "Sid": "MetricsPricingCommitmentsHistory",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Action": [
+        "cloudwatch:GetMetricData",
+        "pricing:GetProducts",
+        "ce:GetReservationPurchaseRecommendation",
+        "savingsplans:DescribeSavingsPlans",
+        "cloudtrail:LookupEvents"
+      ]
+    }
+  ]
+}

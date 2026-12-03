@@ -25,14 +25,22 @@ from dataclasses import dataclass, field
 
 from aws_cost_scout.models import Resource, Finding, InsufficientData
 
-DELETE_RULES = {"R1", "R6", "R10", "A1", "A3"}
+DELETE_RULES = {"R1", "R6", "R10", "A1", "A3",
+                "D1", "D2", "D7", "C1", "C3"}                                   # DynamoDB / DocumentDB
 COMPONENT = {
     "R2": "instance", "R3": "instance", "R7": "instance", "R8": "instance",
     "R4": "storage", "R5": "storage",
     "A2": "instance", "A4": "instance", "A5": "storage",
     "A6": "instance", "A7": "backup", "A8": "instance",
     "R9": "support", "R11": "backup", "R12": "commitment",                       # engine upgrade: separate from class/storage changes
+    # DynamoDB: D3/D4/D6 all change the same capacity bill; D5 is the table class (storage + throughput rates)
+    "D3": "capacity", "D4": "capacity", "D6": "capacity", "D5": "table_class", "D8": "backup", "D9": "commitment",
+    # DocumentDB
+    "C2": "instance", "C6": "instance", "C4": "storage", "C5": "backup",
 }
+
+# Parent -> child folding (DynamoDB / DocumentDB): these resources live inside a parent resource
+CHILD_TYPES = {"gsi", "replica", "instance"}
 
 
 @dataclass
@@ -88,9 +96,41 @@ def dedupe_all(resources: list[Resource], results_by_arn: dict[str, list]) -> li
     return [dedupe_resource(r, results_by_arn.get(r.arn, [])) for r in resources]
 
 
+def fold_children(results: list[ResourceResult]) -> list[ResourceResult]:
+    """
+    Cross-resource step for services whose rules see a resource family (doc 12, one answer per resource):
+      - a kept delete on the parent (D1 table, C1 cluster) supersedes every kept finding on its
+        GSIs, replicas or instances: they go away with it;
+      - a kept capacity-mode change on a table (D4, priced with its GSIs) supersedes capacity
+        findings (D3 / D6) on its GSIs.
+    Works in place and returns the list.
+    """
+    by_arn = {rr.resource.arn: rr for rr in results}
+    for rr in results:
+        res = rr.resource
+        parent = by_arn.get(res.parent_arn) if res.parent_arn and res.resource_type in CHILD_TYPES else None
+        if parent is None or not rr.kept:
+            continue
+        delete = next((f for f in parent.kept if f.rule_id in DELETE_RULES), None)
+        mode = next((f for f in parent.kept if f.rule_id == "D4"), None)
+        keep = []
+        for f in rr.kept:
+            comp = f.component or COMPONENT.get(f.rule_id, f.rule_id)
+            if delete:
+                rr.alternatives.append((f, f"superseded by {delete.rule_id} on {parent.resource.id} "
+                                           f"({_verb(delete)} the parent resource)"))
+            elif mode and comp == "capacity":
+                rr.alternatives.append((f, f"superseded by D4 on {parent.resource.id} (capacity mode change "
+                                           "covers the table and its GSIs)"))
+            else:
+                keep.append(f)
+        rr.kept = keep
+    return results
+
+
 def total_savings(results: list[ResourceResult]) -> float:
     return round(sum(r.savings_monthly for r in results), 2)
 
 
 def _verb(f: Finding) -> str:
-    return "stops or deletes" if f.rule_id == "R1" else "deletes"
+    return "stops or deletes" if f.rule_id in ("R1", "C1") else "deletes"

@@ -25,8 +25,10 @@ SCHEMA_VERSION = "1.0"
 
 def action_type(f: Finding) -> str:
     """Cost Optimization Hub-style action type."""
+    if f.rule_id == "D7" and f.savings_monthly is None:
+        return "Disable stream"                # D7 stream: no saving (streams are billed only on reads)
     if f.rule_id in DELETE_RULES:
-        return "Stop" if f.rule_id == "R1" and "stop" in f.action.lower()[:40] else "Delete"
+        return "Stop" if f.rule_id in ("R1", "C1") and "stop" in f.action.lower()[:40] else "Delete"
     comp = f.component or COMPONENT.get(f.rule_id)
     if comp == "support":
         return "Upgrade"                       # R9 / A8 Extended Support: major-version upgrade
@@ -36,13 +38,19 @@ def action_type(f: Finding) -> str:
         return "Purchase commitment"           # R12 / A8 Reserved Instance or Database Savings Plan
     if comp == "backup":
         return "Modify backup"
+    if comp == "ttl":
+        return "Enable TTL"                    # D8 hint: no saving estimate
+    if comp == "capacity":
+        return "Change capacity mode" if f.rule_id == "D4" else "Rightsize"
+    if comp == "table_class":
+        return "Change table class"
     if f.savings_monthly is None:
         return "Upsize"
     if comp == "storage":
         return "Modify storage"
     if f.rule_id == "R7":
         return "Modify deployment"
-    return "Rightsize" if f.rule_id == "R2" else "Change class"
+    return "Rightsize" if f.rule_id in ("R2", "C2") else "Change class"
 
 
 def finding_dict(f: Finding) -> dict:
@@ -52,7 +60,8 @@ def finding_dict(f: Finding) -> dict:
         "severity": f.severity,
         "confidence": f.confidence,
         "action_type": action_type(f),
-        "kind": ("warning" if action_type(f) in ("Upgrade", "Modify backup") else "performance")
+        "kind": ("warning" if action_type(f) in ("Upgrade", "Modify backup", "Enable TTL", "Disable stream")
+                 else "performance")
                 if f.savings_monthly is None else "saving",
         "estimated_monthly_savings": f.savings_monthly,
         "lookback_days": f.window_days,
@@ -130,6 +139,7 @@ def _commitments(c: dict | None) -> dict | None:
         "ri_units_owned": {key(k): v for k, v in c["ri_units_owned"].items()},
         "ri_units_unused": {key(k): v for k, v in c["ri_units_unused"].items()},
         "skipped_for_open_changes": c["skipped_for_open_changes"],
+        **({"dynamodb_documentdb": _plain(c["dynamodb_documentdb"])} if "dynamodb_documentdb" in c else {}),
     }
 
 

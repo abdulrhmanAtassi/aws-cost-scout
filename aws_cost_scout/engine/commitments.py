@@ -75,6 +75,10 @@ def apply_commitments(results, aggs: dict, prices, commitments: dict, by_arn: di
         c = res.config
         if res.resource_type != "instance" or c.get("serverless") or res.status != "available":
             continue
+
+        if res.service not in ("rds", "aurora"):
+            continue                           # DocumentDB: C6 in engine/commitments_dynamodb_documentdb.py
+
         env_src = by_arn.get(res.parent_arn, res) if res.parent_arn else res
         if classify_env(env_src) == "nonprod":
             continue

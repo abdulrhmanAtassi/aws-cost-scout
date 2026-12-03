@@ -1,0 +1,316 @@
+{
+  "DBClusters": [
+    {
+      "DBClusterIdentifier": "docdb-legacy-reports",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-legacy-reports",
+      "Engine": "docdb",
+      "EngineVersion": "4.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "legacy-reports-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": []
+    },
+    {
+      "DBClusterIdentifier": "docdb-catalog-prod",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-catalog-prod",
+      "Engine": "docdb",
+      "EngineVersion": "5.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": true,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "catalog-prod-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        },
+        {
+          "DBInstanceIdentifier": "catalog-prod-2",
+          "IsClusterWriter": false,
+          "PromotionTier": 1
+        },
+        {
+          "DBInstanceIdentifier": "catalog-prod-3",
+          "IsClusterWriter": false,
+          "PromotionTier": 2
+        },
+        {
+          "DBInstanceIdentifier": "catalog-prod-4",
+          "IsClusterWriter": false,
+          "PromotionTier": 2
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "docdb-events-ingest",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-events-ingest",
+      "Engine": "docdb",
+      "EngineVersion": "5.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": true,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "events-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        },
+        {
+          "DBInstanceIdentifier": "events-2",
+          "IsClusterWriter": false,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "docdb-staging-api",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-staging-api",
+      "Engine": "docdb",
+      "EngineVersion": "5.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 21,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "staging-api-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "staging"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "docdb-archive",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-archive",
+      "Engine": "docdb",
+      "EngineVersion": "4.0.0",
+      "Status": "stopped",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "2022-03-01T00:00:00Z",
+      "DeletionProtection": false,
+      "MultiAZ": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "archive-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": []
+    },
+    {
+      "DBClusterIdentifier": "docdb-new-svc",
+      "DBClusterArn": "arn:aws:rds:us-east-1:111122223333:cluster:docdb-new-svc",
+      "Engine": "docdb",
+      "EngineVersion": "5.0.0",
+      "Status": "available",
+      "BackupRetentionPeriod": 1,
+      "ClusterCreateTime": "-3d",
+      "DeletionProtection": false,
+      "MultiAZ": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "new-svc-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 1
+        }
+      ],
+      "TagList": []
+    }
+  ],
+  "DBInstances": [
+    {
+      "DBInstanceIdentifier": "legacy-reports-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:legacy-reports-1",
+      "DBInstanceClass": "db.r5.large",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "catalog-prod-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:catalog-prod-1",
+      "DBInstanceClass": "db.r5.2xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 0
+    },
+    {
+      "DBInstanceIdentifier": "catalog-prod-2",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:catalog-prod-2",
+      "DBInstanceClass": "db.r5.2xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "catalog-prod-3",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:catalog-prod-3",
+      "DBInstanceClass": "db.r5.2xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 2
+    },
+    {
+      "DBInstanceIdentifier": "catalog-prod-4",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:catalog-prod-4",
+      "DBInstanceClass": "db.r5.2xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 2
+    },
+    {
+      "DBInstanceIdentifier": "events-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:events-1",
+      "DBInstanceClass": "db.r6g.xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 0
+    },
+    {
+      "DBInstanceIdentifier": "events-2",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:events-2",
+      "DBInstanceClass": "db.r6g.xlarge",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "staging-api-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:staging-api-1",
+      "DBInstanceClass": "db.t3.medium",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "archive-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:archive-1",
+      "DBInstanceClass": "db.r5.large",
+      "Engine": "docdb",
+      "DBInstanceStatus": "stopped",
+      "InstanceCreateTime": "2022-03-01T00:00:00Z",
+      "PromotionTier": 1
+    },
+    {
+      "DBInstanceIdentifier": "new-svc-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:111122223333:db:new-svc-1",
+      "DBInstanceClass": "db.r6g.large",
+      "Engine": "docdb",
+      "DBInstanceStatus": "available",
+      "InstanceCreateTime": "-3d",
+      "PromotionTier": 1
+    }
+  ],
+  "DBClusterSnapshots": [
+    {
+      "DBClusterSnapshotIdentifier": "staging-api-pre-migration",
+      "DBClusterIdentifier": "docdb-staging-api",
+      "SnapshotCreateTime": "-200d",
+      "SnapshotType": "manual"
+    },
+    {
+      "DBClusterSnapshotIdentifier": "staging-api-weekly",
+      "DBClusterIdentifier": "docdb-staging-api",
+      "SnapshotCreateTime": "-20d",
+      "SnapshotType": "manual"
+    }
+  ],
+  "GlobalClusters": [],
+  "Events": {
+    "docdb-archive": [
+      {
+        "name": "StopDBCluster",
+        "time": "-45d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-38d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-38.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-31d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-31.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-24d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-24.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-17d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-17.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-10d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-10.01d"
+      },
+      {
+        "name": "StopDBCluster",
+        "time": "-3d"
+      },
+      {
+        "name": "StartDBCluster",
+        "time": "-3.01d"
+      }
+    ]
+  }
+}

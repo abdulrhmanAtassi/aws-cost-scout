@@ -63,17 +63,22 @@ def fetch(requests: list[tuple[str, MetricSpec]],
 
     if session is None:
         raise RuntimeError("fetch() needs a boto3 Session when use_mock=False.")
-    client = session.client("cloudwatch")
 
     # GetMetricData uses one StartTime/EndTime per call, so group the
-    # requests by window length first.
-    by_window: dict[int, list[int]] = defaultdict(list)
-    for i, (_, spec) in enumerate(requests):
-        by_window[spec.window_days].append(i)
+    # requests by window length first; and by Region, because a resource's
+    # metrics live in its own Region (DynamoDB global-table replicas).
+    by_window: dict[tuple, list[int]] = defaultdict(list)
+    for i, (arn, spec) in enumerate(requests):
+        by_window[(_region_of(arn, session), spec.window_days)].append(i)
 
     results: list[MetricSeries | None] = [None] * len(requests)
+    clients: dict[str | None, object] = {}
 
-    for window_days, indexes in by_window.items():
+    for (region, window_days), indexes in by_window.items():
+        if region not in clients:
+            clients[region] = session.client("cloudwatch", region_name=region) if region \
+                else session.client("cloudwatch")
+        client = clients[region]
         start = end_base - timedelta(days=window_days)
         for batch in _chunks(indexes, MAX_QUERIES_PER_CALL):
             points_by_index = _call_get_metric_data(client, requests, batch, start, end_base)
@@ -136,13 +141,10 @@ def _fetch_mock(requests, end) -> list[MetricSeries]:
     ]}
 
     If the file or an entry is missing, that series comes back empty.
+    Other services keep their mock data in metric_series_<name>.json next to it
+    (e.g. metric_series_dynamodb_documentdb.json); every such file is read.
     """
-    table: dict[tuple, list] = {}
-    if _MOCK_FILE.exists():
-        data = json.loads(_MOCK_FILE.read_text(encoding="utf-8"))
-        for s in data.get("series", []):
-            pts = [(datetime.fromisoformat(t), float(v)) for t, v in s["points"]]
-            table[(s["arn"], s["metric"], s["statistic"])] = pts
+    table = _mock_table()
 
     out = []
     for arn, spec in requests:
@@ -151,6 +153,33 @@ def _fetch_mock(requests, end) -> list[MetricSeries]:
                if start <= t < end]
         out.append(MetricSeries(arn=arn, spec=spec, start=start, end=end, points=pts))
     return out
+
+
+_MOCK_CACHE: dict[Path, tuple[float, dict]] = {}
+
+
+def _mock_table() -> dict[tuple, list]:
+    """(arn, metric, statistic) -> points, from every mock series file (parsed once per file version)."""
+    table: dict[tuple, list] = {}
+    for path in [_MOCK_FILE, *sorted(_MOCK_FILE.parent.glob("metric_series_*.json"))]:
+        if not path.exists():
+            continue
+        mtime = path.stat().st_mtime
+        cached = _MOCK_CACHE.get(path)
+        if cached is None or cached[0] != mtime:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            parsed = {(s["arn"], s["metric"], s["statistic"]):
+                      [(datetime.fromisoformat(t), float(v)) for t, v in s["points"]]
+                      for s in data.get("series", [])}
+            cached = _MOCK_CACHE[path] = (mtime, parsed)
+        table.update(cached[1])
+    return table
+
+
+def _region_of(arn: str, session) -> str | None:
+    """Region field of an ARN (arn:aws:dynamodb:eu-west-1:...); None = the session's Region."""
+    parts = arn.split(":")
+    return parts[3] if len(parts) > 3 and parts[3] else getattr(session, "region_name", None)
 
 
 # ----------------------------------------------------------------------
