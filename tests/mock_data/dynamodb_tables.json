@@ -1,0 +1,578 @@
+{
+  "TableNames": [
+    "orders",
+    "user-sessions",
+    "product-catalog",
+    "legacy-audit-log",
+    "order-history",
+    "realtime-leaderboard",
+    "product-archive",
+    "dev-feature-flags",
+    "user-profiles",
+    "payments",
+    "new-table",
+    "metrics-ingest",
+    "inventory"
+  ],
+  "Tables": {
+    "orders": {
+      "TableName": "orders",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/orders",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-04-10T09:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 100,
+        "WriteCapacityUnits": 50,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 10485760,
+      "ItemCount": 250000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        }
+      ],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": [
+        {
+          "IndexName": "customer-index",
+          "IndexArn": "arn:aws:dynamodb:us-east-1:111122223333:table/orders/index/customer-index",
+          "IndexStatus": "ACTIVE",
+          "ProvisionedThroughput": {
+            "ReadCapacityUnits": 50,
+            "WriteCapacityUnits": 25
+          },
+          "IndexSizeBytes": 2097152,
+          "ItemCount": 100000,
+          "Projection": {
+            "ProjectionType": "ALL"
+          }
+        }
+      ]
+    },
+    "user-sessions": {
+      "TableName": "user-sessions",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/user-sessions",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2024-02-01T11:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 500,
+        "WriteCapacityUnits": 200,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 524288,
+      "ItemCount": 8500,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "TTL",
+          "Value": "enabled"
+        }
+      ],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "ENABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": []
+    },
+    "product-catalog": {
+      "TableName": "product-catalog",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/product-catalog",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-09-18T16:30:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 25,
+        "WriteCapacityUnits": 10,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 2097152,
+      "ItemCount": 15000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "ecommerce"
+        }
+      ],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": []
+    },
+    "legacy-audit-log": {
+      "TableName": "legacy-audit-log",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/legacy-audit-log",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-02-01T00:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 50,
+        "WriteCapacityUnits": 50,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 12884901888,
+      "ItemCount": 4000000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "ENABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": []
+    },
+    "order-history": {
+      "TableName": "order-history",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/order-history",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2022-06-01T00:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 1000,
+        "WriteCapacityUnits": 500,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 42949672960,
+      "ItemCount": 9000000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "ENABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": [
+        {
+          "IndexName": "by-customer",
+          "IndexArn": "arn:aws:dynamodb:us-east-1:111122223333:table/order-history/index/by-customer",
+          "IndexStatus": "ACTIVE",
+          "ProvisionedThroughput": {
+            "ReadCapacityUnits": 400,
+            "WriteCapacityUnits": 500
+          },
+          "IndexSizeBytes": 8589934592,
+          "ItemCount": 100000,
+          "Projection": {
+            "ProjectionType": "ALL"
+          }
+        },
+        {
+          "IndexName": "by-status",
+          "IndexArn": "arn:aws:dynamodb:us-east-1:111122223333:table/order-history/index/by-status",
+          "IndexStatus": "ACTIVE",
+          "ProvisionedThroughput": {
+            "ReadCapacityUnits": 100,
+            "WriteCapacityUnits": 500
+          },
+          "IndexSizeBytes": 5368709120,
+          "ItemCount": 100000,
+          "Projection": {
+            "ProjectionType": "ALL"
+          }
+        }
+      ]
+    },
+    "realtime-leaderboard": {
+      "TableName": "realtime-leaderboard",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/realtime-leaderboard",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-01-15T00:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PAY_PER_REQUEST"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 0,
+        "WriteCapacityUnits": 0,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 32212254720,
+      "ItemCount": 20000000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "ENABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": []
+    },
+    "product-archive": {
+      "TableName": "product-archive",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/product-archive",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-01-15T00:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 5,
+        "WriteCapacityUnits": 5,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 858993459200,
+      "ItemCount": 300000000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": []
+    },
+    "dev-feature-flags": {
+      "TableName": "dev-feature-flags",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/dev-feature-flags",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-01-15T00:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PAY_PER_REQUEST"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 0,
+        "WriteCapacityUnits": 0,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 3221225472,
+      "ItemCount": 1000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [
+        {
+          "Key": "env",
+          "Value": "dev"
+        }
+      ],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "ENABLED"
+        }
+      },
+      "Backups": [
+        {
+          "BackupArn": "arn:aws:dynamodb:us-east-1:111122223333:table/dev-feature-flags/backup/01",
+          "BackupName": "before-refactor",
+          "BackupCreationDateTime": "-150d",
+          "BackupSizeBytes": 2147483648,
+          "BackupType": "USER"
+        },
+        {
+          "BackupArn": "arn:aws:dynamodb:us-east-1:111122223333:table/dev-feature-flags/backup/02",
+          "BackupName": "weekly",
+          "BackupCreationDateTime": "-10d",
+          "BackupSizeBytes": 3221225472,
+          "BackupType": "USER"
+        }
+      ],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": []
+    },
+    "user-profiles": {
+      "TableName": "user-profiles",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/user-profiles",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-01-15T00:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 100,
+        "WriteCapacityUnits": 100,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 21474836480,
+      "ItemCount": 1000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": {
+        "read": {
+          "min": 20,
+          "max": 400,
+          "target": 70
+        },
+        "write": {
+          "min": 20,
+          "max": 400,
+          "target": 70
+        }
+      },
+      "GlobalSecondaryIndexes": [],
+      "Replicas": [
+        {
+          "RegionName": "us-east-1",
+          "ReplicaStatus": "ACTIVE"
+        },
+        {
+          "RegionName": "eu-west-1",
+          "ReplicaStatus": "ACTIVE"
+        }
+      ],
+      "GlobalTableVersion": "2019.11.21",
+      "StreamSpecification": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+      },
+      "LatestStreamLabel": "2024-01-01T00:00:00.000"
+    },
+    "payments": {
+      "TableName": "payments",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/payments",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-01-15T00:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 200,
+        "WriteCapacityUnits": 200,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 10737418240,
+      "ItemCount": 1000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": []
+    },
+    "new-table": {
+      "TableName": "new-table",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/new-table",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "-5d",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 10,
+        "WriteCapacityUnits": 10,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 10737418,
+      "ItemCount": 1000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": null,
+      "GlobalSecondaryIndexes": []
+    },
+    "metrics-ingest": {
+      "TableName": "metrics-ingest",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/metrics-ingest",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-01-15T00:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 500,
+        "WriteCapacityUnits": 500,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 5368709120,
+      "ItemCount": 1000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": {
+        "read": {
+          "min": 500,
+          "max": 2000,
+          "target": 70
+        },
+        "write": {
+          "min": 500,
+          "max": 2000,
+          "target": 70
+        }
+      },
+      "GlobalSecondaryIndexes": []
+    },
+    "inventory": {
+      "TableName": "inventory",
+      "TableArn": "arn:aws:dynamodb:us-east-1:111122223333:table/inventory",
+      "TableStatus": "ACTIVE",
+      "CreationDateTime": "2023-01-15T00:00:00Z",
+      "BillingModeSummary": {
+        "BillingMode": "PROVISIONED"
+      },
+      "ProvisionedThroughput": {
+        "ReadCapacityUnits": 400,
+        "WriteCapacityUnits": 200,
+        "NumberOfDecreasesToday": 0
+      },
+      "TableSizeBytes": 16106127360,
+      "ItemCount": 1000,
+      "TableClassSummary": {
+        "TableClass": "STANDARD"
+      },
+      "Tags": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ],
+      "TimeToLiveDescription": {
+        "TimeToLiveStatus": "DISABLED"
+      },
+      "ContinuousBackupsDescription": {
+        "PointInTimeRecoveryDescription": {
+          "PointInTimeRecoveryStatus": "DISABLED"
+        }
+      },
+      "Backups": [],
+      "AutoScaling": {
+        "read": {
+          "min": 100,
+          "max": 1000,
+          "target": 70
+        },
+        "write": {
+          "min": 100,
+          "max": 1000,
+          "target": 70
+        }
+      },
+      "GlobalSecondaryIndexes": []
+    }
+  }
+}
