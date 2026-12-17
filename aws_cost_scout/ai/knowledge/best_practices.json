@@ -348,7 +348,7 @@
       "id": "os-03",
       "service": "opensearch",
       "topic": "storage",
-      "rules": "O3",
+      "rules": "O3,O5",
       "title": "Over-allocated EBS storage and gp3 volumes",
       "text": "EBS storage on OpenSearch is billed on the provisioned size per node, not on what the indices use. When FreeStorageSpace stays high for weeks, reduce the volume size while keeping headroom for growth, replicas and merges. gp3 volumes give a baseline of throughput and IOPS at a lower per-GB price than gp2, so migrating gp2 volumes to gp3 usually lowers cost without losing performance.",
       "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/sizing-domains.html"
@@ -366,7 +366,7 @@
       "id": "os-05",
       "service": "opensearch",
       "topic": "tiered-storage",
-      "rules": "O5",
+      "rules": "O6",
       "title": "Move older data to UltraWarm or cold storage",
       "text": "Hot storage on data nodes is the most expensive tier. Log and time-series indices that are rarely queried after their first days can move to UltraWarm, which keeps data in S3 with a cache and costs much less per GB, and indices kept only for compliance can move to cold storage. Index State Management policies can move, shrink or delete indices automatically by age.",
       "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ultrawarm.html"
@@ -375,7 +375,7 @@
       "id": "os-06",
       "service": "opensearch",
       "topic": "reserved-instances",
-      "rules": "O6",
+      "rules": "O8",
       "title": "Reserved Instances for steady OpenSearch domains",
       "text": "OpenSearch Service offers Reserved Instances for one or three years, with no, partial or all upfront payment, at a discount compared with on-demand pricing. They suit production domains whose instance type and node count have been stable for months. Right-size the domain first, then reserve, so the commitment is not locked to capacity that is not needed.",
       "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ri.html"
@@ -384,10 +384,19 @@
       "id": "os-07",
       "service": "opensearch",
       "topic": "instance-generation",
-      "rules": "O7",
+      "rules": "O5",
       "title": "Newer and Graviton instance generations",
       "text": "Newer instance generations, including Graviton-based types such as the m6g, r6g and c6g families, usually give better price-performance than older generations such as m5 or r5 for the same workload. Moving to a current generation is a configuration change done through a blue/green deployment and can lower the hourly price per node.",
       "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/supported-instance-types.html"
+    },
+    {
+      "id": "os-08",
+      "service": "opensearch",
+      "topic": "serverless-ocu",
+      "rules": "O7",
+      "title": "OpenSearch Serverless OCU floor and unused collections",
+      "text": "OpenSearch Serverless bills for indexing and search OpenSearch Compute Units (OCUs) by the hour, with a minimum that keeps running even when collections receive no requests. If OCU usage sits at the minimum most of the time with almost no requests, lower the account or collection-group minimum, and turn off standby replicas on non-production collections. Delete collections that have had no search or ingestion requests for a month.",
+      "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/serverless-scaling.html"
     }
   ]
 }

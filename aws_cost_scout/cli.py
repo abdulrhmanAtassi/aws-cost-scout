@@ -10,8 +10,8 @@ Command-line interface for aws-cost-scout.
     aws-cost-scout scan --mock --json                  # JSON only, to stdout
     aws-cost-scout scan --mock --pdf report.pdf        # also write the PDF report
     aws-cost-scout pdf report.json -o report.pdf       # PDF from a saved JSON report
-    aws-cost-scout scan --mock --service dynamodb --service documentdb
-    aws-cost-scout rules [--service rds|aurora|dynamodb|documentdb]   # list the rule catalog
+    aws-cost-scout scan --mock --service dynamodb --service documentdb --service opensearch
+    aws-cost-scout rules [--service rds|aurora|dynamodb|documentdb|opensearch]   # list the rule catalog
     aws-cost-scout version
 
 Pipeline (engine/runner.py): collect -> fetch -> aggregate -> rules -> de-duplicate.
@@ -58,7 +58,7 @@ def cli() -> None:
 
 @cli.command()
 @click.option("--service", "services", multiple=True, default=["rds"], show_default=True,
-              help="Service to scan (repeatable). Implemented: rds, aurora, dynamodb, documentdb.")
+              help="Service to scan (repeatable). Implemented: rds, aurora, dynamodb, documentdb, opensearch.")
 @click.option("--region", envvar="AWS_REGION", default="us-east-1", show_default=True,
               help="AWS region to scan.")
 @click.option("--profile", envvar="AWS_PROFILE", default=None,
@@ -154,7 +154,7 @@ def _write_pdf(report: dict, path: str, details: bool):
 # ---------------------------------------------------------------------------
 
 @cli.command()
-@click.option("--service", type=click.Choice(["rds", "aurora", "dynamodb", "documentdb", "all"]),
+@click.option("--service", type=click.Choice(["rds", "aurora", "dynamodb", "documentdb", "opensearch", "all"]),
               default="all", show_default=True,
               help="Service whose rules to list.")
 def rules(service) -> None:
@@ -163,8 +163,10 @@ def rules(service) -> None:
     from aws_cost_scout.rules.aurora import AURORA_RULE_CATALOG
     from aws_cost_scout.rules.dynamodb import DYNAMODB_RULE_CATALOG
     from aws_cost_scout.rules.documentdb import DOCUMENTDB_RULE_CATALOG
+    from aws_cost_scout.rules.opensearch import OPENSEARCH_RULE_CATALOG
     catalogs = {"rds": RULE_CATALOG, "aurora": AURORA_RULE_CATALOG,
-                "dynamodb": DYNAMODB_RULE_CATALOG, "documentdb": DOCUMENTDB_RULE_CATALOG}
+                "dynamodb": DYNAMODB_RULE_CATALOG, "documentdb": DOCUMENTDB_RULE_CATALOG,
+                "opensearch": OPENSEARCH_RULE_CATALOG}
     for name in (catalogs if service == "all" else [service]):
         _print_catalog(name, catalogs[name])
 
@@ -222,7 +224,7 @@ def ai_index(embedder, rebuild, profile) -> None:
 
 @ai.command("search")
 @click.argument("text")
-@click.option("--service", type=click.Choice(["rds", "aurora", "dynamodb", "documentdb"]), default=None,
+@click.option("--service", type=click.Choice(["rds", "aurora", "dynamodb", "documentdb", "opensearch"]), default=None,
               help="Only this service's notes (plus the general ones).")
 @click.option("--rule", "rule_id", default=None, help="Rule id to boost, e.g. R1.")
 @click.option("-k", "k", default=4, show_default=True, help="Number of notes to return.")

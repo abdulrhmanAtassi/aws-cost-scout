@@ -1,5 +1,5 @@
 """
-Shared steps of scripts/demo_dynamodb.py and scripts/demo_documentdb.py (same layout as demo_aurora.py).
+Shared steps of scripts/demo_dynamodb.py, demo_documentdb.py and demo_opensearch.py (same layout as demo_aurora.py).
 The demos print the service-specific inventory and aggregates themselves and call these for the rest.
 """
 
@@ -15,6 +15,8 @@ from aws_cost_scout.metrics.fetch import fetch
 from aws_cost_scout.models import Finding
 
 LINE = "─" * 100
+COMMITMENT_LABEL = {"dynamodb": "D9 reserved capacity", "documentdb": "C6 Database Savings Plans",
+                    "opensearch": "O8 Reserved Instances"}
 GiB = 1024 ** 3
 
 
@@ -123,8 +125,8 @@ def rules_findings_dedupe(service, evaluate, rule_funcs, resources, series, aggs
     print(f" Findings            : {len(findings)}  ({', '.join(f'{k}×{v}' for k, v in sorted(by_rule.items())) or '—'})")
     print(f" Per-resource savings: ${total:,.2f}/month  (${total * 12:,.2f}/year)")
     print(f" With commitments    : ${full.total_savings:,.2f}/month  (${full.total_savings * 12:,.2f}/year)"
-          f"  incl. account-wide {'D9 reserved capacity' if service == 'dynamodb' else 'C6 Database Savings Plans'}")
-    extra = (full.commitments or {}).get("dynamodb_documentdb", {})
+          f"  incl. account-wide {COMMITMENT_LABEL[service]}")
+    extra = (full.commitments or {}).get("opensearch" if service == "opensearch" else "dynamodb_documentdb", {})
     for k, v in extra.items():
         print(f" {k:20}: {v}")
     print()

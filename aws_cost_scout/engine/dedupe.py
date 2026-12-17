@@ -26,7 +26,8 @@ from dataclasses import dataclass, field
 from aws_cost_scout.models import Resource, Finding, InsufficientData
 
 DELETE_RULES = {"R1", "R6", "R10", "A1", "A3",
-                "D1", "D2", "D7", "C1", "C3"}                                   # DynamoDB / DocumentDB
+                "D1", "D2", "D7", "C1", "C3",                                   # DynamoDB / DocumentDB
+                "O1"}                                                           # OpenSearch idle domain
 COMPONENT = {
     "R2": "instance", "R3": "instance", "R7": "instance", "R8": "instance",
     "R4": "storage", "R5": "storage",
@@ -37,6 +38,8 @@ COMPONENT = {
     "D3": "capacity", "D4": "capacity", "D6": "capacity", "D5": "table_class", "D8": "backup", "D9": "commitment",
     # DocumentDB
     "C2": "instance", "C6": "instance", "C4": "storage", "C5": "backup",
+    # OpenSearch: O5 (gp2 -> storage, generation -> instance) and O7 set their component on the finding
+    "O2": "instance", "O3": "storage", "O4": "master", "O6": "tiering", "O8": "commitment",
 }
 
 # Parent -> child folding (DynamoDB / DocumentDB): these resources live inside a parent resource

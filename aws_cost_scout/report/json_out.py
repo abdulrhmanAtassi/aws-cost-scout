@@ -27,6 +27,8 @@ def action_type(f: Finding) -> str:
     """Cost Optimization Hub-style action type."""
     if f.rule_id == "D7" and f.savings_monthly is None:
         return "Disable stream"                # D7 stream: no saving (streams are billed only on reads)
+    if f.rule_id == "O7":
+        return "Delete" if f.component == "collection" else "Modify capacity"   # collection / OCU floor
     if f.rule_id in DELETE_RULES:
         return "Stop" if f.rule_id in ("R1", "C1") and "stop" in f.action.lower()[:40] else "Delete"
     comp = f.component or COMPONENT.get(f.rule_id)
@@ -44,13 +46,17 @@ def action_type(f: Finding) -> str:
         return "Change capacity mode" if f.rule_id == "D4" else "Rightsize"
     if comp == "table_class":
         return "Change table class"
+    if comp == "master":
+        return "Modify master nodes"           # O4 remove / downsize dedicated masters
+    if comp == "tiering":
+        return "Enable tiering"                # O6 UltraWarm / cold + ISM
     if f.savings_monthly is None:
         return "Upsize"
     if comp == "storage":
         return "Modify storage"
     if f.rule_id == "R7":
         return "Modify deployment"
-    return "Rightsize" if f.rule_id in ("R2", "C2") else "Change class"
+    return "Rightsize" if f.rule_id in ("R2", "C2", "O2") else "Change class"
 
 
 def finding_dict(f: Finding) -> dict:
@@ -140,6 +146,7 @@ def _commitments(c: dict | None) -> dict | None:
         "ri_units_unused": {key(k): v for k, v in c["ri_units_unused"].items()},
         "skipped_for_open_changes": c["skipped_for_open_changes"],
         **({"dynamodb_documentdb": _plain(c["dynamodb_documentdb"])} if "dynamodb_documentdb" in c else {}),
+        **({"opensearch": _plain(c["opensearch"])} if "opensearch" in c else {}),
     }
 
 

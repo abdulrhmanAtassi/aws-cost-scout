@@ -6,7 +6,7 @@ from datetime import datetime
 class Resource:
     arn: str
     id: str
-    service: str                 # "rds" | "dynamodb" | later "aurora", "opensearch", "docdb"
+    service: str                 # "rds" | "aurora" | "dynamodb" | "documentdb" | "opensearch"
     region: str
     status: str
     resource_type: str
