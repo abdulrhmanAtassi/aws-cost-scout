@@ -1,0 +1,393 @@
+{
+  "version": "2026-12-17",
+  "description": "AWS managed-database cost best practices for aws-cost-scout's RAG layer. Each chunk is written in our own words from the AWS documentation named in 'source', kept short so retrieval returns one idea per chunk. 'rules' lists the aws-cost-scout rules the chunk supports.",
+  "chunks": [
+    {
+      "id": "gen-01",
+      "service": "general",
+      "topic": "cost-optimization-pillar",
+      "rules": "R1,R2,A1,A2,D1,D3,C1,C2",
+      "title": "Match capacity to demand",
+      "text": "The AWS Well-Architected Cost Optimization pillar recommends sizing resources to the workload that actually runs on them and revisiting that size regularly. Decisions should use measured utilization over a representative period (at least two to four weeks so weekly cycles are included) rather than the size chosen at launch. Resources that no longer serve a workload should be decommissioned, and resources that are oversized should be moved to a smaller or cheaper option once the change has been tested.",
+      "source": "https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html"
+    },
+    {
+      "id": "gen-02",
+      "service": "general",
+      "topic": "rightsizing-process",
+      "rules": "R2,A2,C2,D3",
+      "title": "Rightsize safely, one step at a time",
+      "text": "A safe rightsizing process changes one size step at a time, keeps headroom for peaks, and watches the workload after the change. Look at peak values (p99 or maximum), not only averages, so short bursts are not missed. Apply instance class changes in a maintenance window, keep a rollback plan (the previous class can be restored), and re-check latency, memory pressure and error rates for at least a week after the change before making a further reduction.",
+      "source": "https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/select-the-correct-resource-type-size-and-number.html"
+    },
+    {
+      "id": "gen-03",
+      "service": "general",
+      "topic": "tagging",
+      "rules": "R7,R11,A6,A7,D8",
+      "title": "Use tags to separate production from non-production",
+      "text": "Cost allocation tags such as Environment, Owner and Application make it possible to apply different policies to production and non-production databases. Development and test databases usually do not need high availability, long backup retention or always-on capacity. A consistent environment tag lets teams safely turn off Multi-AZ, shorten retention or schedule stops on non-production resources while protecting production ones.",
+      "source": "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html"
+    },
+    {
+      "id": "gen-04",
+      "service": "general",
+      "topic": "commitments",
+      "rules": "R12,A8,C6,D9",
+      "title": "Commit only to steady usage, after rightsizing",
+      "text": "Reserved Instances and Savings Plans lower the hourly price in exchange for a one- or three-year commitment. They pay off for usage that runs steadily for the whole term. Rightsize and remove idle resources first, then commit to the steady baseline that remains; committing before cleanup locks in waste. Review coverage and utilization of existing commitments regularly in Cost Explorer.",
+      "source": "https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/pricing-models.html"
+    },
+    {
+      "id": "gen-05",
+      "service": "general",
+      "topic": "database-savings-plans",
+      "rules": "R12,A8,C6",
+      "title": "Database Savings Plans",
+      "text": "Database Savings Plans are a one-year, no-upfront commitment to a dollar amount per hour of database usage. The discount applies automatically across eligible services (including Aurora, RDS, DynamoDB and DocumentDB), instance families and Regions. AWS lists discounts of up to 35% for serverless usage and lower maximum discounts for provisioned instances. A Savings Plan and a Reserved Instance cannot both discount the same usage, so check existing coverage before buying.",
+      "source": "https://aws.amazon.com/savingsplans/database-pricing/"
+    },
+    {
+      "id": "gen-06",
+      "service": "general",
+      "topic": "graviton",
+      "rules": "R8,A8,C2",
+      "title": "Newer generations and Graviton classes",
+      "text": "Newer instance generations usually give better price-performance than older ones, and AWS Graviton (ARM-based, classes ending in g such as r6g, m7g) instances are typically priced lower than comparable x86 instances. For managed databases the engine runs on AWS's side, so applications usually need no code change, but the target class must be supported by the engine version and the move should be tested in a non-production copy first.",
+      "source": "https://aws.amazon.com/rds/graviton/"
+    },
+    {
+      "id": "gen-07",
+      "service": "general",
+      "topic": "verify-before-delete",
+      "rules": "R1,R6,R10,A1,A3,D1,D2,C1,C3",
+      "title": "Verify ownership and take a final snapshot before deleting",
+      "text": "Before deleting an idle database, confirm with its owner that nothing depends on it (batch jobs, quarterly reports, disaster recovery). Check connections over a long enough window, review tags and recent configuration changes, and take a final snapshot so the data can be restored if needed. Deletion protection, if enabled, must be turned off deliberately. Record the decision so the resource is not recreated by automation.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DeleteInstance.html"
+    },
+    {
+      "id": "rds-01",
+      "service": "rds",
+      "topic": "idle-instance",
+      "rules": "R1",
+      "title": "Idle RDS instances",
+      "text": "An RDS DB instance with no connections and almost no CPU or I/O for weeks is a strong candidate for removal. AWS Trusted Advisor flags instances with no connections over the last 7 days, and AWS Compute Optimizer reports idle RDS instances. If the database may be needed later, take a snapshot and stop or delete it; storage and snapshots are much cheaper than a running instance.",
+      "source": "https://docs.aws.amazon.com/compute-optimizer/latest/ug/view-rds-recommendations.html"
+    },
+    {
+      "id": "rds-02",
+      "service": "rds",
+      "topic": "stop-start",
+      "rules": "R1,R10",
+      "title": "Stopping an RDS instance is temporary",
+      "text": "An RDS DB instance can be stopped for up to seven days; after that Amazon RDS starts it again automatically so that it receives maintenance. While stopped, instance hours are not billed but provisioned storage, provisioned IOPS and backups still are. Stopping therefore suits short pauses, such as nights or weekends for development databases. A database that stays unused for longer should be snapshotted and deleted instead of being stopped repeatedly.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_StopInstance.html"
+    },
+    {
+      "id": "rds-03",
+      "service": "rds",
+      "topic": "rightsizing",
+      "rules": "R2,R3",
+      "title": "Rightsizing RDS instance classes",
+      "text": "An RDS instance whose CPU and memory use stay low across the whole lookback period can usually move to a smaller class in the same family. Check that the smaller class still has enough memory for the working set (watch FreeableMemory and swap), enough network and EBS bandwidth, and that latency and DB load stay healthy. Changing the class requires a short outage, or a failover on Multi-AZ, so apply it in the maintenance window.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.DBInstanceClass.html"
+    },
+    {
+      "id": "rds-04",
+      "service": "rds",
+      "topic": "burstable",
+      "rules": "R3",
+      "title": "Burstable (db.t) classes and CPU credits",
+      "text": "Burstable db.t3 and db.t4g classes provide a baseline CPU level and earn CPU credits that are spent when usage rises above it. They are cost-effective for workloads with low average CPU and occasional spikes, such as development and test databases. If the credit balance keeps running out, the instance either slows down or, in unlimited mode, accrues extra CPU credit charges; then a larger burstable class or a fixed-performance class is the better fit.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.DBInstanceClass.Types.html"
+    },
+    {
+      "id": "rds-05",
+      "service": "rds",
+      "topic": "storage-types",
+      "rules": "R5",
+      "title": "General Purpose gp3 versus Provisioned IOPS",
+      "text": "General Purpose gp3 storage includes a baseline of IOPS and throughput in its storage price, and higher baselines apply to larger volumes; extra IOPS and throughput can be provisioned separately. Provisioned IOPS (io1, io2) storage charges for every provisioned IOPS. When a database's measured peak IOPS and throughput fit within the gp3 baseline, moving from io1 or io2 to gp3 usually lowers the bill with no performance loss. Storage type changes are online but can take time to optimize.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Storage.html"
+    },
+    {
+      "id": "rds-06",
+      "service": "rds",
+      "topic": "storage-size",
+      "rules": "R4",
+      "title": "Over-allocated RDS storage cannot be shrunk in place",
+      "text": "Allocated RDS storage is billed whether it is used or not, and it cannot be reduced by modifying the instance. To shrink it, use an RDS Blue/Green Deployment that supports a smaller storage allocation for supported engines, or create a new instance with less storage and move the data with a dump and restore or AWS DMS. Storage autoscaling with a sensible maximum avoids over-allocating at launch.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/blue-green-deployments-overview.html"
+    },
+    {
+      "id": "rds-07",
+      "service": "rds",
+      "topic": "read-replicas",
+      "rules": "R6",
+      "title": "Idle read replicas",
+      "text": "Each RDS read replica is a full DB instance billed at its own instance and storage price. A replica that serves no connections is only adding cost unless it is deliberately kept for disaster recovery or for a planned failover. Confirm its purpose (for example a DR tag) before deleting it; if read scaling is needed only at times, add replicas when needed instead of keeping idle ones.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html"
+    },
+    {
+      "id": "rds-08",
+      "service": "rds",
+      "topic": "multi-az",
+      "rules": "R7",
+      "title": "Multi-AZ on non-production databases",
+      "text": "A Multi-AZ DB instance keeps a synchronous standby in another Availability Zone and roughly doubles the instance cost. It protects production workloads against infrastructure failure. Development, test and staging databases rarely need this level of availability, so converting them to Single-AZ is a common saving. The change is applied with a modify operation; plan it for a quiet period.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZSingleStandby.html"
+    },
+    {
+      "id": "rds-09",
+      "service": "rds",
+      "topic": "extended-support",
+      "rules": "R9",
+      "title": "RDS Extended Support charges",
+      "text": "When a MySQL or PostgreSQL major version passes its RDS end of standard support date, databases still on it are enrolled in RDS Extended Support, which is billed per vCPU-hour (standby instances included) and costs more from the third year. The charge stops after upgrading to a major version under standard support. Plan and test the major-version upgrade, for example with a Blue/Green Deployment, before the end-of-support date.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/extended-support.html"
+    },
+    {
+      "id": "rds-10",
+      "service": "rds",
+      "topic": "backups",
+      "rules": "R11",
+      "title": "RDS backup storage and old manual snapshots",
+      "text": "RDS includes free backup storage up to the total provisioned database storage in a Region; automated backups and manual snapshots beyond that are billed per GB-month. Manual snapshots are kept until someone deletes them, even after the instance is gone. Review old manual snapshots, delete those no longer required, export long-term archives to Amazon S3, and keep automated backup retention short on non-production databases.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithAutomatedBackups.html"
+    },
+    {
+      "id": "rds-11",
+      "service": "rds",
+      "topic": "reserved-instances",
+      "rules": "R12",
+      "title": "RDS Reserved Instances and size flexibility",
+      "text": "RDS Reserved Instances give a discount for a one- or three-year term. For MySQL, PostgreSQL and MariaDB they are size-flexible within an instance family and Region, measured in normalized units, and apply to both Single-AZ and Multi-AZ deployments. Buy them for databases that run continuously and are already rightsized, and track their utilization so unused reservations are noticed.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_WorkingWithReservedDBInstances.html"
+    },
+    {
+      "id": "aur-01",
+      "service": "aurora",
+      "topic": "idle-cluster",
+      "rules": "A1",
+      "title": "Idle Aurora clusters",
+      "text": "Aurora bills each DB instance in a cluster separately, plus cluster storage and I/O. A cluster whose writer and readers have no connections for weeks is paying for compute that nobody uses. Options are to stop the cluster for short pauses (up to seven days), take a final snapshot and delete it, or, for occasional use, move it to Aurora Serverless v2 with a minimum capacity of 0 ACUs so it pauses when idle.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-cluster-stop-start.html"
+    },
+    {
+      "id": "aur-02",
+      "service": "aurora",
+      "topic": "readers",
+      "rules": "A3",
+      "title": "Surplus Aurora replicas",
+      "text": "Aurora Replicas share the cluster volume and serve reads, and they are failover targets for the writer. Each one is billed as a full instance. Keep at least one replica in production for high availability, but remove replicas that receive no reads. For variable read traffic, Aurora Auto Scaling can add and remove replicas based on load instead of keeping a fixed number running.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Integrating.AutoScaling.html"
+    },
+    {
+      "id": "aur-03",
+      "service": "aurora",
+      "topic": "rightsizing",
+      "rules": "A2,A8",
+      "title": "Rightsizing Aurora instances",
+      "text": "Aurora writer and reader instances can be resized independently. Before choosing a smaller class, check CPU, memory and the buffer cache hit ratio: a falling cache hit ratio means the working set no longer fits in memory and reads go to storage, which also raises I/O cost. Resize the failover-priority readers together with the writer so a failover lands on equal capacity.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.DBInstanceClass.html"
+    },
+    {
+      "id": "aur-04",
+      "service": "aurora",
+      "topic": "serverless-v2",
+      "rules": "A4,A6",
+      "title": "Aurora Serverless v2 capacity settings",
+      "text": "Aurora Serverless v2 is billed per Aurora Capacity Unit (ACU) hour and scales between a minimum and maximum you set; one ACU provides about 2 GiB of memory with matching CPU and networking. A minimum set too high keeps paying for idle capacity. Supported engine versions can use a minimum of 0 ACUs so the instance pauses automatically after a period without connections, which suits intermittent development or batch workloads; resuming takes a short time on the first connection.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.html"
+    },
+    {
+      "id": "aur-05",
+      "service": "aurora",
+      "topic": "io-optimized",
+      "rules": "A5",
+      "title": "Aurora Standard versus I/O-Optimized",
+      "text": "Aurora Standard charges for storage I/O requests separately, while Aurora I/O-Optimized includes I/O in a higher instance and storage price. AWS suggests I/O-Optimized when I/O spending is more than about a quarter of the cluster's Aurora bill. Compare the monthly cost of both configurations from measured I/O. A cluster can switch to I/O-Optimized once every 30 days and can switch back to Standard at any time.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.StorageReliability.html"
+    },
+    {
+      "id": "aur-06",
+      "service": "aurora",
+      "topic": "backup-backtrack",
+      "rules": "A7",
+      "title": "Aurora backups, snapshots and backtrack",
+      "text": "Aurora gives free backup storage up to the size of the cluster volume for the retention period; storage beyond that is billed per GB-month. Manual snapshots kept longer than the retention period are billed at the volume size when they were taken. Backtrack (Aurora MySQL) is billed for the change records it keeps. On development and test clusters, shorten retention, delete old manual snapshots and disable backtrack unless it is needed.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-storage-backup.html"
+    },
+    {
+      "id": "aur-07",
+      "service": "aurora",
+      "topic": "extended-support",
+      "rules": "A8",
+      "title": "Aurora Extended Support",
+      "text": "Aurora MySQL and Aurora PostgreSQL major versions past the Aurora end of standard support are enrolled in RDS Extended Support and billed per vCPU-hour for provisioned instances or per ACU-hour for Serverless v2, for every instance in the cluster. Upgrading the whole cluster to a supported major version stops the charge; Blue/Green Deployments reduce the risk of the upgrade.",
+      "source": "https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/extended-support.html"
+    },
+    {
+      "id": "ddb-01",
+      "service": "dynamodb",
+      "topic": "capacity-modes",
+      "rules": "D4",
+      "title": "On-demand versus provisioned capacity",
+      "text": "DynamoDB on-demand mode charges per request and suits new, unpredictable or spiky workloads. Provisioned mode charges per hour for read and write capacity units and is cheaper for steady, predictable traffic, especially with auto scaling. Compare the cost of both modes from consumed capacity; tables with steady traffic often save by moving to provisioned, and tables with very low or bursty traffic save on on-demand.",
+      "source": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html"
+    },
+    {
+      "id": "ddb-02",
+      "service": "dynamodb",
+      "topic": "over-provisioned",
+      "rules": "D3,D6",
+      "title": "Over-provisioned DynamoDB capacity and auto scaling",
+      "text": "Provisioned read and write capacity is billed whether it is consumed or not. If consumed capacity stays far below provisioned capacity, lower the provisioned values or the auto scaling minimum. DynamoDB auto scaling adjusts capacity toward a target utilization (70% is a common choice), but a high minimum keeps the table over-provisioned. Watch throttling events after lowering capacity.",
+      "source": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/AutoScaling.html"
+    },
+    {
+      "id": "ddb-03",
+      "service": "dynamodb",
+      "topic": "unused-table",
+      "rules": "D1",
+      "title": "Unused DynamoDB tables",
+      "text": "A table with no reads and no writes for weeks still pays for storage, any provisioned capacity, point-in-time recovery and replicas. Confirm with the owner, create an on-demand backup or export to Amazon S3 if the data must be kept, and delete the table. If it must stay, switching it to on-demand mode removes the provisioned capacity charge.",
+      "source": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-cost-optimization.html"
+    },
+    {
+      "id": "ddb-04",
+      "service": "dynamodb",
+      "topic": "gsi",
+      "rules": "D2",
+      "title": "Unused global secondary indexes",
+      "text": "Every global secondary index has its own storage and write cost: each write to the base table that touches the index is also written to the index. An index that is never queried only adds cost. Remove indexes that applications no longer read from, after checking access patterns in the code and the index's consumed read capacity.",
+      "source": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/GSI.html"
+    },
+    {
+      "id": "ddb-05",
+      "service": "dynamodb",
+      "topic": "table-class",
+      "rules": "D5",
+      "title": "Standard-Infrequent Access table class",
+      "text": "The DynamoDB Standard-Infrequent Access table class has lower storage prices and higher read and write prices than the Standard class. It suits tables where storage is the dominant cost and data is accessed rarely, such as logs and history. Compare both classes from the table's storage and request costs; the class can be changed without downtime.",
+      "source": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithTables.tableclasses.html"
+    },
+    {
+      "id": "ddb-06",
+      "service": "dynamodb",
+      "topic": "ttl-backups",
+      "rules": "D8,D7",
+      "title": "TTL, point-in-time recovery and streams",
+      "text": "Time to Live deletes expired items automatically at no extra cost, which keeps time-bound data such as sessions, events and history from growing storage forever. Point-in-time recovery and on-demand backups are billed by size, so they may not be needed on development tables. Streams that no consumer reads should be disabled, and global table replicas in Regions nobody reads from replicate every write at extra cost.",
+      "source": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html"
+    },
+    {
+      "id": "ddb-07",
+      "service": "dynamodb",
+      "topic": "reserved-capacity",
+      "rules": "D9",
+      "title": "DynamoDB reserved capacity",
+      "text": "DynamoDB reserved capacity gives a discount on provisioned read and write capacity for a one- or three-year term, purchased per Region. It applies to the Standard table class in provisioned mode. Reserve only the steady baseline that remains after rightsizing, for example a low percentile of hourly provisioned capacity, and leave peaks to auto scaling.",
+      "source": "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-cost-optimization.html"
+    },
+    {
+      "id": "doc-01",
+      "service": "documentdb",
+      "topic": "idle-cluster",
+      "rules": "C1",
+      "title": "Idle DocumentDB clusters",
+      "text": "Amazon DocumentDB bills each instance in a cluster plus storage, I/O and backup. A cluster with no connections and no operations is paying for idle instances. A cluster can be stopped for up to seven days, after which it is started again automatically; for longer periods, take a final snapshot and delete the cluster.",
+      "source": "https://docs.aws.amazon.com/documentdb/latest/developerguide/db-cluster-stop-start.html"
+    },
+    {
+      "id": "doc-02",
+      "service": "documentdb",
+      "topic": "rightsizing",
+      "rules": "C2,C3",
+      "title": "Rightsizing DocumentDB instances and replicas",
+      "text": "DocumentDB performs best when the working set and indexes fit in memory, so check the buffer cache and index cache hit ratios as well as CPU before choosing a smaller instance. Replica instances serve reads and failover; keep at least one in production but remove replicas that receive no traffic. Graviton-based r6g instances are supported on recent engine versions and usually cost less than comparable r5 instances.",
+      "source": "https://docs.aws.amazon.com/documentdb/latest/developerguide/best_practices.html"
+    },
+    {
+      "id": "doc-03",
+      "service": "documentdb",
+      "topic": "storage-configuration",
+      "rules": "C4",
+      "title": "DocumentDB Standard versus I/O-Optimized storage",
+      "text": "DocumentDB offers a standard storage configuration that bills I/O per request and an I/O-optimized configuration that includes I/O in higher instance and storage prices. I/O-optimized tends to be cheaper for I/O-intensive clusters where I/O is a large share of spend. Compare both from measured read and write I/O before switching.",
+      "source": "https://docs.aws.amazon.com/documentdb/latest/developerguide/db-cluster-storage-configs.html"
+    },
+    {
+      "id": "doc-04",
+      "service": "documentdb",
+      "topic": "backups",
+      "rules": "C5",
+      "title": "DocumentDB backup storage",
+      "text": "DocumentDB includes backup storage up to the cluster's storage size for the retention period; additional backup storage and manual snapshots beyond that are billed per GB-month. Shorten backup retention on non-production clusters and delete manual snapshots that are no longer needed.",
+      "source": "https://docs.aws.amazon.com/documentdb/latest/developerguide/backup_restore.html"
+    },
+    {
+      "id": "os-01",
+      "service": "opensearch",
+      "topic": "idle-domain",
+      "rules": "O1",
+      "title": "Delete or pause idle OpenSearch domains",
+      "text": "An OpenSearch domain bills for every data node, master node and GB of EBS storage whether or not anyone searches or writes to it. A domain with near-zero SearchRate and IndexingRate over several weeks is usually a forgotten test or proof-of-concept. Take a manual snapshot to S3 and delete the domain; it can be restored from the snapshot if it is needed again.",
+      "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/managedomains-snapshots.html"
+    },
+    {
+      "id": "os-02",
+      "service": "opensearch",
+      "topic": "rightsizing",
+      "rules": "O2",
+      "title": "Right-size over-provisioned data nodes",
+      "text": "Size data nodes from measured load: sustained CPUUtilization and JVMMemoryPressure well below their alarm thresholds over weeks mean the domain has more compute or memory than it needs. Move to a smaller instance type or fewer data nodes, keeping enough nodes for shard replicas and availability zones. Change one step at a time and watch JVM memory pressure after each change.",
+      "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/sizing-domains.html"
+    },
+    {
+      "id": "os-03",
+      "service": "opensearch",
+      "topic": "storage",
+      "rules": "O3",
+      "title": "Over-allocated EBS storage and gp3 volumes",
+      "text": "EBS storage on OpenSearch is billed on the provisioned size per node, not on what the indices use. When FreeStorageSpace stays high for weeks, reduce the volume size while keeping headroom for growth, replicas and merges. gp3 volumes give a baseline of throughput and IOPS at a lower per-GB price than gp2, so migrating gp2 volumes to gp3 usually lowers cost without losing performance.",
+      "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/sizing-domains.html"
+    },
+    {
+      "id": "os-04",
+      "service": "opensearch",
+      "topic": "dedicated-master",
+      "rules": "O4",
+      "title": "Dedicated master nodes sized to the cluster",
+      "text": "Dedicated master nodes manage cluster state and do not hold data, so they only need to be large enough for the number of nodes, indices and shards. Three master nodes are the recommended count; more adds cost without benefit. Small development domains often do not need dedicated masters at all, and oversized master instance types on small clusters are a common source of waste.",
+      "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/managedomains-dedicatedmasternodes.html"
+    },
+    {
+      "id": "os-05",
+      "service": "opensearch",
+      "topic": "tiered-storage",
+      "rules": "O5",
+      "title": "Move older data to UltraWarm or cold storage",
+      "text": "Hot storage on data nodes is the most expensive tier. Log and time-series indices that are rarely queried after their first days can move to UltraWarm, which keeps data in S3 with a cache and costs much less per GB, and indices kept only for compliance can move to cold storage. Index State Management policies can move, shrink or delete indices automatically by age.",
+      "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ultrawarm.html"
+    },
+    {
+      "id": "os-06",
+      "service": "opensearch",
+      "topic": "reserved-instances",
+      "rules": "O6",
+      "title": "Reserved Instances for steady OpenSearch domains",
+      "text": "OpenSearch Service offers Reserved Instances for one or three years, with no, partial or all upfront payment, at a discount compared with on-demand pricing. They suit production domains whose instance type and node count have been stable for months. Right-size the domain first, then reserve, so the commitment is not locked to capacity that is not needed.",
+      "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ri.html"
+    },
+    {
+      "id": "os-07",
+      "service": "opensearch",
+      "topic": "instance-generation",
+      "rules": "O7",
+      "title": "Newer and Graviton instance generations",
+      "text": "Newer instance generations, including Graviton-based types such as the m6g, r6g and c6g families, usually give better price-performance than older generations such as m5 or r5 for the same workload. Moving to a current generation is a configuration change done through a blue/green deployment and can lower the hourly price per node.",
+      "source": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/supported-instance-types.html"
+    }
+  ]
+}

@@ -18,6 +18,9 @@ openai>=1.30.0
 
 # Vector store for AI/RAG workflows
 chromadb>=0.5.0
+# chromadb's built-in MiniLM model calls tokenizers' enable_truncation(), removed in tokenizers 1.0
+tokenizers>=0.20,<1.0
+
 
 # Testing framework
 pytest>=8.2.0

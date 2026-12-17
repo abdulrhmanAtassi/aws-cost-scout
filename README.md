@@ -74,3 +74,41 @@ Key variables:
 | `LOG_LEVEL` | Logging verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`) | `INFO` |
 | `OUTPUT_DIR` | Directory for generated reports | `./reports` |
 | `COST_HISTORY_DAYS` | Days of cost history to analyse | `30` |
+
+## PDF report
+
+```bash
+aws-cost-scout scan --mock --service rds --service aurora --service dynamodb --service documentdb --pdf report.pdf
+aws-cost-scout scan --profile gp --service rds --service aurora -o report.json --pdf report.pdf
+aws-cost-scout pdf report.json -o report.pdf      # from a saved JSON report
+aws-cost-scout pdf report.json --summary          # without the per-finding evidence pages
+```
+
+The PDF is built from the same report dict as the terminal output and the JSON file
+(`report/pdf_out.py`, reportlab): summary and savings by service, top savings,
+commitments, one section per service with each finding's evidence, action and
+constraints, warnings, alternatives / not evaluated, and the method and assumptions.
+
+## AI layer (vector database + Bedrock)
+
+```bash
+aws-cost-scout ai index                                   # embed the AWS best-practice notes into Chroma (once)
+aws-cost-scout ai search "idle rds instance" --service rds
+aws-cost-scout scan --mock --service rds --service aurora --ai --pdf report.pdf          # Bedrock
+aws-cost-scout scan --mock --service rds --service aurora --ai --ai-provider mock        # no model call
+aws-cost-scout ai explain report.json --pdf report.pdf    # explain a saved report
+```
+
+How it works (RAG): each finding is turned into a short text, a local embedding model
+(all-MiniLM-L6-v2) turns it into a vector, and Chroma returns the closest AWS best-practice
+notes (`aws_cost_scout/ai/knowledge/best_practices.json`) and similar findings from earlier
+scans. Amazon Bedrock (default model `amazon.nova-lite-v1:0`, set `BEDROCK_MODEL_ID` to change)
+writes the explanation, priority and steps from that text only, as JSON. The answer is checked
+(dollar amounts must come from the finding) and attached to the finding in the JSON report and
+the PDF. The scan's findings are then saved as patterns for the next scans.
+
+- Data stays in AWS: Bedrock uses your AWS profile / IAM role, no API key is stored.
+  The profile needs `bedrock:InvokeModel`, and model access enabled in the Bedrock console.
+- Local files: `~/.cache/aws-cost-scout/vectors` (Chroma) and `~/.cache/aws-cost-scout/ai_cache.json`
+  (cached answers, so re-running costs nothing).
+- Every scan saves its findings to the pattern history (`--no-history` to skip), so later scans can match against them. The rule engine's numbers are never changed by the AI layer.

@@ -98,7 +98,8 @@ def test_report_action_types_and_commitment_summary():
 def test_cli_scan_and_rules():
     result()                                           # mock metrics generated
     runner = CliRunner()
-    out = runner.invoke(cli, ["scan", "--mock", "--service", "dynamodb", "--service", "documentdb", "--json"])
+    out = runner.invoke(cli, ["scan", "--mock", "--service", "dynamodb", "--service", "documentdb", "--json",
+                                "--no-history"])
     assert out.exit_code == 0, out.output
     assert json.loads(out.output)["summary"]["estimated_monthly_savings"] > 0
     out = runner.invoke(cli, ["rules", "--service", "documentdb"])
