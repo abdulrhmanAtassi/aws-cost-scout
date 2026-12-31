@@ -1,0 +1,353 @@
+{
+  "DBClusters": [
+    {
+      "DBClusterIdentifier": "aurora-prod-orders",
+      "DBClusterArn": "arn:aws:rds:us-east-1:000000000000:cluster:aurora-prod-orders",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "5.7.mysql_aurora.2.11.5",
+      "EngineMode": "provisioned",
+      "Status": "available",
+      "ClusterCreateTime": "2024-03-01T08:00:00Z",
+      "StorageType": "aurora",
+      "BackupRetentionPeriod": 7,
+      "BacktrackWindow": 0,
+      "MultiAZ": true,
+      "DeletionProtection": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "orders-writer",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        },
+        {
+          "DBInstanceIdentifier": "orders-reader-1",
+          "IsClusterWriter": false,
+          "PromotionTier": 1
+        },
+        {
+          "DBInstanceIdentifier": "orders-reader-2",
+          "IsClusterWriter": false,
+          "PromotionTier": 2
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "orders"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "aurora-dev-idle",
+      "DBClusterArn": "arn:aws:rds:us-east-1:000000000000:cluster:aurora-dev-idle",
+      "Engine": "aurora-postgresql",
+      "EngineVersion": "16.4",
+      "EngineMode": "provisioned",
+      "Status": "available",
+      "ClusterCreateTime": "2024-03-01T08:00:00Z",
+      "StorageType": "aurora",
+      "BackupRetentionPeriod": 7,
+      "BacktrackWindow": 0,
+      "MultiAZ": false,
+      "DeletionProtection": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "dev-idle-writer",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "development"
+        },
+        {
+          "Key": "Team",
+          "Value": "platform"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "aurora-sls-reporting",
+      "DBClusterArn": "arn:aws:rds:us-east-1:000000000000:cluster:aurora-sls-reporting",
+      "Engine": "aurora-postgresql",
+      "EngineVersion": "16.4",
+      "EngineMode": "provisioned",
+      "Status": "available",
+      "ClusterCreateTime": "2024-03-01T08:00:00Z",
+      "StorageType": "aurora",
+      "BackupRetentionPeriod": 7,
+      "BacktrackWindow": 0,
+      "MultiAZ": false,
+      "DeletionProtection": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "reporting-sls-1",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "development"
+        },
+        {
+          "Key": "Team",
+          "Value": "bi"
+        }
+      ],
+      "ServerlessV2ScalingConfiguration": {
+        "MinCapacity": 4.0,
+        "MaxCapacity": 16.0
+      }
+    },
+    {
+      "DBClusterIdentifier": "aurora-io-heavy",
+      "DBClusterArn": "arn:aws:rds:us-east-1:000000000000:cluster:aurora-io-heavy",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "8.0.mysql_aurora.3.08.0",
+      "EngineMode": "provisioned",
+      "Status": "available",
+      "ClusterCreateTime": "2024-03-01T08:00:00Z",
+      "StorageType": "aurora",
+      "BackupRetentionPeriod": 7,
+      "BacktrackWindow": 0,
+      "MultiAZ": false,
+      "DeletionProtection": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "ioheavy-writer",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        },
+        {
+          "Key": "Team",
+          "Value": "ingest"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "aurora-staging-api",
+      "DBClusterArn": "arn:aws:rds:us-east-1:000000000000:cluster:aurora-staging-api",
+      "Engine": "aurora-postgresql",
+      "EngineVersion": "14.15",
+      "EngineMode": "provisioned",
+      "Status": "available",
+      "ClusterCreateTime": "2024-02-10T08:00:00Z",
+      "StorageType": "aurora",
+      "BackupRetentionPeriod": 35,
+      "BacktrackWindow": 0,
+      "MultiAZ": false,
+      "DeletionProtection": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "staging-api-writer",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "staging"
+        },
+        {
+          "Key": "Team",
+          "Value": "api"
+        }
+      ]
+    },
+    {
+      "DBClusterIdentifier": "aurora-qa-batch",
+      "DBClusterArn": "arn:aws:rds:us-east-1:000000000000:cluster:aurora-qa-batch",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "8.0.mysql_aurora.3.08.0",
+      "EngineMode": "provisioned",
+      "Status": "available",
+      "ClusterCreateTime": "2024-04-01T08:00:00Z",
+      "StorageType": "aurora",
+      "BackupRetentionPeriod": 7,
+      "BacktrackWindow": 86400,
+      "MultiAZ": false,
+      "DeletionProtection": false,
+      "DBClusterMembers": [
+        {
+          "DBInstanceIdentifier": "qa-batch-writer",
+          "IsClusterWriter": true,
+          "PromotionTier": 0
+        }
+      ],
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "test"
+        },
+        {
+          "Key": "Team",
+          "Value": "qa"
+        }
+      ]
+    }
+  ],
+  "DBInstances": [
+    {
+      "DBInstanceIdentifier": "orders-writer",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:orders-writer",
+      "DBInstanceClass": "db.r6g.xlarge",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "5.7.mysql_aurora.2.11.5",
+      "DBInstanceStatus": "available",
+      "DBClusterIdentifier": "aurora-prod-orders",
+      "InstanceCreateTime": "2024-03-01T08:30:00Z",
+      "AvailabilityZone": "us-east-1a",
+      "PerformanceInsightsEnabled": false,
+      "PubliclyAccessible": false
+    },
+    {
+      "DBInstanceIdentifier": "orders-reader-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:orders-reader-1",
+      "DBInstanceClass": "db.r6g.xlarge",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "5.7.mysql_aurora.2.11.5",
+      "DBInstanceStatus": "available",
+      "DBClusterIdentifier": "aurora-prod-orders",
+      "InstanceCreateTime": "2024-03-01T08:30:00Z",
+      "AvailabilityZone": "us-east-1b",
+      "PerformanceInsightsEnabled": false,
+      "PubliclyAccessible": false
+    },
+    {
+      "DBInstanceIdentifier": "orders-reader-2",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:orders-reader-2",
+      "DBInstanceClass": "db.r6g.xlarge",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "5.7.mysql_aurora.2.11.5",
+      "DBInstanceStatus": "available",
+      "DBClusterIdentifier": "aurora-prod-orders",
+      "InstanceCreateTime": "2024-03-01T08:30:00Z",
+      "AvailabilityZone": "us-east-1c",
+      "PerformanceInsightsEnabled": false,
+      "PubliclyAccessible": false
+    },
+    {
+      "DBInstanceIdentifier": "dev-idle-writer",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:dev-idle-writer",
+      "DBInstanceClass": "db.r5.large",
+      "Engine": "aurora-postgresql",
+      "EngineVersion": "16.4",
+      "DBInstanceStatus": "available",
+      "DBClusterIdentifier": "aurora-dev-idle",
+      "InstanceCreateTime": "2024-03-01T08:30:00Z",
+      "AvailabilityZone": "us-east-1a",
+      "PerformanceInsightsEnabled": false,
+      "PubliclyAccessible": false
+    },
+    {
+      "DBInstanceIdentifier": "reporting-sls-1",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:reporting-sls-1",
+      "DBInstanceClass": "db.serverless",
+      "Engine": "aurora-postgresql",
+      "EngineVersion": "16.4",
+      "DBInstanceStatus": "available",
+      "DBClusterIdentifier": "aurora-sls-reporting",
+      "InstanceCreateTime": "2024-03-01T08:30:00Z",
+      "AvailabilityZone": "us-east-1a",
+      "PerformanceInsightsEnabled": false,
+      "PubliclyAccessible": false
+    },
+    {
+      "DBInstanceIdentifier": "ioheavy-writer",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:ioheavy-writer",
+      "DBInstanceClass": "db.r6g.2xlarge",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "8.0.mysql_aurora.3.08.0",
+      "DBInstanceStatus": "available",
+      "DBClusterIdentifier": "aurora-io-heavy",
+      "InstanceCreateTime": "2024-03-01T08:30:00Z",
+      "AvailabilityZone": "us-east-1a",
+      "PerformanceInsightsEnabled": false,
+      "PubliclyAccessible": false
+    },
+    {
+      "DBInstanceIdentifier": "staging-api-writer",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:staging-api-writer",
+      "DBInstanceClass": "db.r6g.2xlarge",
+      "Engine": "aurora-postgresql",
+      "EngineVersion": "14.15",
+      "DBInstanceStatus": "available",
+      "DBClusterIdentifier": "aurora-staging-api",
+      "InstanceCreateTime": "2024-02-10T08:30:00Z",
+      "AvailabilityZone": "us-east-1a",
+      "PerformanceInsightsEnabled": false,
+      "PubliclyAccessible": false
+    },
+    {
+      "DBInstanceIdentifier": "qa-batch-writer",
+      "DBInstanceArn": "arn:aws:rds:us-east-1:000000000000:db:qa-batch-writer",
+      "DBInstanceClass": "db.r5.large",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "8.0.mysql_aurora.3.08.0",
+      "DBInstanceStatus": "available",
+      "DBClusterIdentifier": "aurora-qa-batch",
+      "InstanceCreateTime": "2024-04-01T08:30:00Z",
+      "AvailabilityZone": "us-east-1a",
+      "PerformanceInsightsEnabled": false,
+      "PubliclyAccessible": false
+    }
+  ],
+  "DBClusterSnapshots": [
+    {
+      "DBClusterSnapshotIdentifier": "aurora-prod-orders-pre-v3-test",
+      "DBClusterIdentifier": "aurora-prod-orders",
+      "SnapshotCreateTime": "2025-08-10T01:00:00Z",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "5.7.mysql_aurora.2.11.5",
+      "AllocatedStorage": 280,
+      "Status": "available",
+      "SnapshotType": "manual",
+      "DBClusterSnapshotArn": "arn:aws:rds:us-east-1:000000000000:cluster-snapshot:aurora-prod-orders-pre-v3-test",
+      "TagList": []
+    },
+    {
+      "DBClusterSnapshotIdentifier": "aurora-legacy-analytics-final",
+      "DBClusterIdentifier": "aurora-legacy-analytics",
+      "SnapshotCreateTime": "2024-11-30T05:00:00Z",
+      "Engine": "aurora-postgresql",
+      "EngineVersion": "13.12",
+      "AllocatedStorage": 1200,
+      "Status": "available",
+      "SnapshotType": "manual",
+      "DBClusterSnapshotArn": "arn:aws:rds:us-east-1:000000000000:cluster-snapshot:aurora-legacy-analytics-final",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        }
+      ]
+    },
+    {
+      "DBClusterSnapshotIdentifier": "aurora-qa-batch-yesterday",
+      "DBClusterIdentifier": "aurora-qa-batch",
+      "SnapshotCreateTime": "2026-11-30T01:00:00Z",
+      "Engine": "aurora-mysql",
+      "EngineVersion": "8.0.mysql_aurora.3.08.0",
+      "AllocatedStorage": 80,
+      "Status": "available",
+      "SnapshotType": "manual",
+      "DBClusterSnapshotArn": "arn:aws:rds:us-east-1:000000000000:cluster-snapshot:aurora-qa-batch-yesterday",
+      "TagList": []
+    }
+  ]
+}

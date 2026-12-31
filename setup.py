@@ -20,6 +20,8 @@ setup(
     long_description_content_type="text/markdown",
     url="https://github.com/abdulrhmanatassi/aws-cost-scout",
     packages=find_packages(exclude=["tests*"]),
+    package_data={"aws_cost_scout.ai": ["knowledge/*.json"]},
+    include_package_data=True,
     python_requires=">=3.9",
     install_requires=requirements,
     entry_points={

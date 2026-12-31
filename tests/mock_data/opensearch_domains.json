@@ -1,0 +1,317 @@
+{
+  "DomainStatusList": [
+    {
+      "DomainName": "os-dev-sandbox",
+      "DomainId": "111122223333/os-dev-sandbox",
+      "ARN": "arn:aws:es:us-east-1:111122223333:domain/os-dev-sandbox",
+      "Created": true,
+      "Deleted": false,
+      "Processing": false,
+      "EngineVersion": "OpenSearch_2.11",
+      "ClusterConfig": {
+        "InstanceType": "r5.large.search",
+        "InstanceCount": 2,
+        "DedicatedMasterEnabled": false,
+        "ZoneAwarenessEnabled": false,
+        "WarmEnabled": false,
+        "ColdStorageOptions": {
+          "Enabled": false
+        }
+      },
+      "EBSOptions": {
+        "EBSEnabled": true,
+        "VolumeType": "gp2",
+        "VolumeSize": 50
+      },
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "dev"
+        }
+      ],
+      "_CreatedAt": "-400d"
+    },
+    {
+      "DomainName": "os-search-prod",
+      "DomainId": "111122223333/os-search-prod",
+      "ARN": "arn:aws:es:us-east-1:111122223333:domain/os-search-prod",
+      "Created": true,
+      "Deleted": false,
+      "Processing": false,
+      "EngineVersion": "OpenSearch_2.11",
+      "ClusterConfig": {
+        "InstanceType": "r5.2xlarge.search",
+        "InstanceCount": 4,
+        "DedicatedMasterEnabled": true,
+        "ZoneAwarenessEnabled": true,
+        "WarmEnabled": false,
+        "ColdStorageOptions": {
+          "Enabled": false
+        },
+        "ZoneAwarenessConfig": {
+          "AvailabilityZoneCount": 2
+        },
+        "DedicatedMasterType": "m6g.large.search",
+        "DedicatedMasterCount": 3
+      },
+      "EBSOptions": {
+        "EBSEnabled": true,
+        "VolumeType": "gp3",
+        "VolumeSize": 500,
+        "Iops": 3000,
+        "Throughput": 125
+      },
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        },
+        {
+          "Key": "team",
+          "Value": "search"
+        }
+      ],
+      "_CreatedAt": "-400d"
+    },
+    {
+      "DomainName": "os-logs-prod",
+      "DomainId": "111122223333/os-logs-prod",
+      "ARN": "arn:aws:es:us-east-1:111122223333:domain/os-logs-prod",
+      "Created": true,
+      "Deleted": false,
+      "Processing": false,
+      "EngineVersion": "OpenSearch_2.11",
+      "ClusterConfig": {
+        "InstanceType": "r6g.2xlarge.search",
+        "InstanceCount": 6,
+        "DedicatedMasterEnabled": true,
+        "ZoneAwarenessEnabled": true,
+        "WarmEnabled": false,
+        "ColdStorageOptions": {
+          "Enabled": false
+        },
+        "ZoneAwarenessConfig": {
+          "AvailabilityZoneCount": 3
+        },
+        "DedicatedMasterType": "m6g.large.search",
+        "DedicatedMasterCount": 3
+      },
+      "EBSOptions": {
+        "EBSEnabled": true,
+        "VolumeType": "gp3",
+        "VolumeSize": 2000,
+        "Iops": 3000,
+        "Throughput": 125
+      },
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        },
+        {
+          "Key": "workload",
+          "Value": "logs"
+        }
+      ],
+      "_CreatedAt": "-400d"
+    },
+    {
+      "DomainName": "os-staging-app",
+      "DomainId": "111122223333/os-staging-app",
+      "ARN": "arn:aws:es:us-east-1:111122223333:domain/os-staging-app",
+      "Created": true,
+      "Deleted": false,
+      "Processing": false,
+      "EngineVersion": "Elasticsearch_7.10",
+      "ClusterConfig": {
+        "InstanceType": "m5.large.search",
+        "InstanceCount": 2,
+        "DedicatedMasterEnabled": true,
+        "ZoneAwarenessEnabled": false,
+        "WarmEnabled": false,
+        "ColdStorageOptions": {
+          "Enabled": false
+        },
+        "DedicatedMasterType": "m5.large.search",
+        "DedicatedMasterCount": 3
+      },
+      "EBSOptions": {
+        "EBSEnabled": true,
+        "VolumeType": "gp2",
+        "VolumeSize": 100
+      },
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "staging"
+        }
+      ],
+      "_CreatedAt": "-400d"
+    },
+    {
+      "DomainName": "os-orders-prod",
+      "DomainId": "111122223333/os-orders-prod",
+      "ARN": "arn:aws:es:us-east-1:111122223333:domain/os-orders-prod",
+      "Created": true,
+      "Deleted": false,
+      "Processing": false,
+      "EngineVersion": "OpenSearch_2.13",
+      "ClusterConfig": {
+        "InstanceType": "r6g.xlarge.search",
+        "InstanceCount": 3,
+        "DedicatedMasterEnabled": false,
+        "ZoneAwarenessEnabled": true,
+        "WarmEnabled": false,
+        "ColdStorageOptions": {
+          "Enabled": false
+        },
+        "ZoneAwarenessConfig": {
+          "AvailabilityZoneCount": 3
+        }
+      },
+      "EBSOptions": {
+        "EBSEnabled": true,
+        "VolumeType": "gp3",
+        "VolumeSize": 200,
+        "Iops": 3000,
+        "Throughput": 125
+      },
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ],
+      "_CreatedAt": "-400d"
+    },
+    {
+      "DomainName": "os-throttled",
+      "DomainId": "111122223333/os-throttled",
+      "ARN": "arn:aws:es:us-east-1:111122223333:domain/os-throttled",
+      "Created": true,
+      "Deleted": false,
+      "Processing": false,
+      "EngineVersion": "OpenSearch_2.11",
+      "ClusterConfig": {
+        "InstanceType": "r6g.large.search",
+        "InstanceCount": 2,
+        "DedicatedMasterEnabled": false,
+        "ZoneAwarenessEnabled": true,
+        "WarmEnabled": false,
+        "ColdStorageOptions": {
+          "Enabled": false
+        },
+        "ZoneAwarenessConfig": {
+          "AvailabilityZoneCount": 2
+        }
+      },
+      "EBSOptions": {
+        "EBSEnabled": true,
+        "VolumeType": "gp3",
+        "VolumeSize": 100,
+        "Iops": 3000,
+        "Throughput": 125
+      },
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "prod"
+        }
+      ],
+      "_CreatedAt": "-400d"
+    },
+    {
+      "DomainName": "os-new-domain",
+      "DomainId": "111122223333/os-new-domain",
+      "ARN": "arn:aws:es:us-east-1:111122223333:domain/os-new-domain",
+      "Created": true,
+      "Deleted": false,
+      "Processing": false,
+      "EngineVersion": "OpenSearch_2.11",
+      "ClusterConfig": {
+        "InstanceType": "r6g.large.search",
+        "InstanceCount": 1,
+        "DedicatedMasterEnabled": false,
+        "ZoneAwarenessEnabled": false,
+        "WarmEnabled": false,
+        "ColdStorageOptions": {
+          "Enabled": false
+        }
+      },
+      "EBSOptions": {
+        "EBSEnabled": true,
+        "VolumeType": "gp3",
+        "VolumeSize": 20,
+        "Iops": 3000,
+        "Throughput": 125
+      },
+      "TagList": [
+        {
+          "Key": "env",
+          "Value": "dev"
+        }
+      ],
+      "_CreatedAt": "-3d"
+    }
+  ],
+  "Collections": [
+    {
+      "id": "vpoc1a2b3c4d5e6f7g8h",
+      "name": "vectors-poc",
+      "type": "VECTORSEARCH",
+      "status": "ACTIVE",
+      "arn": "arn:aws:aoss:us-east-1:111122223333:collection/vpoc1a2b3c4d5e6f7g8h",
+      "standbyReplicas": "ENABLED",
+      "createdDate": 1735689600000,
+      "tags": [
+        {
+          "key": "env",
+          "value": "dev"
+        }
+      ]
+    },
+    {
+      "id": "psrch9i8h7g6f5e4d3c2",
+      "name": "product-search",
+      "type": "SEARCH",
+      "status": "ACTIVE",
+      "arn": "arn:aws:aoss:us-east-1:111122223333:collection/psrch9i8h7g6f5e4d3c2",
+      "standbyReplicas": "ENABLED",
+      "createdDate": 1735689600000,
+      "tags": [
+        {
+          "key": "env",
+          "value": "prod"
+        }
+      ]
+    }
+  ],
+  "AccountSettings": {
+    "capacityLimits": {
+      "minIndexingCapacityInOCU": 2,
+      "minSearchCapacityInOCU": 2,
+      "maxIndexingCapacityInOCU": 20,
+      "maxSearchCapacityInOCU": 20
+    }
+  },
+  "ReservedInstances": [
+    {
+      "ReservationName": "logs-prod-ri",
+      "ReservedInstanceId": "ri-logs-0001",
+      "InstanceType": "r6g.2xlarge.search",
+      "InstanceCount": 2,
+      "State": "active",
+      "PaymentOption": "NO_UPFRONT",
+      "Duration": 31536000
+    },
+    {
+      "ReservationName": "throttled-ri",
+      "ReservedInstanceId": "ri-thr-0002",
+      "InstanceType": "r6g.large.search",
+      "InstanceCount": 2,
+      "State": "active",
+      "PaymentOption": "ALL_UPFRONT",
+      "Duration": 31536000
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OpenSearchDomainsInventory",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Action": [
+        "es:ListDomainNames",
+        "es:DescribeDomains",
+        "es:ListTags",
+        "es:DescribeReservedInstances"
+      ]
+    },
+    {
+      "Sid": "OpenSearchServerlessInventory",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Action": [
+        "aoss:ListCollections",
+        "aoss:BatchGetCollection",
+        "aoss:GetAccountSettings",
+        "aoss:ListTagsForResource"
+      ]
+    },
+    {
+      "Sid": "MetricsPricingCommitments",
+      "Effect": "Allow",
+      "Resource": "*",
+      "Action": [
+        "cloudwatch:GetMetricData",
+        "pricing:GetProducts",
+        "ce:GetReservationPurchaseRecommendation"
+      ]
+    }
+  ]
+}

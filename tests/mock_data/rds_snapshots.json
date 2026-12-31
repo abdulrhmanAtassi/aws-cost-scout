@@ -1,0 +1,86 @@
+{
+  "DBSnapshots": [
+    {
+      "DBSnapshotIdentifier": "legacy-billing-db-final",
+      "DBInstanceIdentifier": "legacy-billing-db",
+      "SnapshotCreateTime": "2025-02-14T03:00:00Z",
+      "Engine": "mysql",
+      "EngineVersion": "5.7.44",
+      "AllocatedStorage": 1000,
+      "StorageType": "gp2",
+      "Status": "available",
+      "SnapshotType": "manual",
+      "Encrypted": true,
+      "DBSnapshotArn": "arn:aws:rds:us-east-1:000000000000:snapshot:legacy-billing-db-final",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        }
+      ]
+    },
+    {
+      "DBSnapshotIdentifier": "legacy-billing-db-2025-01",
+      "DBInstanceIdentifier": "legacy-billing-db",
+      "SnapshotCreateTime": "2025-01-01T03:00:00Z",
+      "Engine": "mysql",
+      "EngineVersion": "5.7.44",
+      "AllocatedStorage": 1000,
+      "StorageType": "gp2",
+      "Status": "available",
+      "SnapshotType": "manual",
+      "Encrypted": true,
+      "DBSnapshotArn": "arn:aws:rds:us-east-1:000000000000:snapshot:legacy-billing-db-2025-01",
+      "TagList": [
+        {
+          "Key": "Environment",
+          "Value": "production"
+        }
+      ]
+    },
+    {
+      "DBSnapshotIdentifier": "old-reporting-db-before-migration",
+      "DBInstanceIdentifier": "old-reporting-db",
+      "SnapshotCreateTime": "2025-06-20T10:00:00Z",
+      "Engine": "postgres",
+      "EngineVersion": "15.4",
+      "AllocatedStorage": 200,
+      "StorageType": "gp3",
+      "Status": "available",
+      "SnapshotType": "manual",
+      "DBSnapshotArn": "arn:aws:rds:us-east-1:000000000000:snapshot:old-reporting-db-before-migration",
+      "TagList": []
+    },
+    {
+      "DBSnapshotIdentifier": "prod-mysql-large-pre-upgrade",
+      "DBInstanceIdentifier": "prod-mysql-large",
+      "SnapshotCreateTime": "2026-11-12T02:00:00Z",
+      "Engine": "mysql",
+      "EngineVersion": "8.0.35",
+      "AllocatedStorage": 500,
+      "StorageType": "gp3",
+      "Status": "available",
+      "SnapshotType": "manual",
+      "DBSnapshotArn": "arn:aws:rds:us-east-1:000000000000:snapshot:prod-mysql-large-pre-upgrade",
+      "TagList": []
+    },
+    {
+      "DBSnapshotIdentifier": "prod-mysql-large-audit-2025",
+      "DBInstanceIdentifier": "prod-mysql-large",
+      "SnapshotCreateTime": "2025-12-31T23:00:00Z",
+      "Engine": "mysql",
+      "EngineVersion": "8.0.35",
+      "AllocatedStorage": 500,
+      "StorageType": "gp3",
+      "Status": "available",
+      "SnapshotType": "manual",
+      "DBSnapshotArn": "arn:aws:rds:us-east-1:000000000000:snapshot:prod-mysql-large-audit-2025",
+      "TagList": [
+        {
+          "Key": "retention",
+          "Value": "compliance-7y"
+        }
+      ]
+    }
+  ]
+}
